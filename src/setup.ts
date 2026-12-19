@@ -11,6 +11,8 @@ import {
 } from "./command-name.js";
 import { getCommandFile } from "./history.js";
 import { Prompt, PromptClosedError } from "./prompt.js";
+import type { MenuItem } from "./components/Menu.js";
+import { askText, canShowMenu, showMenu } from "./menu.js";
 import { loadSettings, saveSettings } from "./settings.js";
 
 const COMMAND_FILE = getCommandFile();
@@ -63,36 +65,82 @@ async function askForProjectsDir(prompt: Prompt, defaultPath: string): Promise<s
 }
 
 /**
- * Ask which command should open Dash, next to the full command. Returns null for none.
+ * Check a typed shortcut name, asking first if another command already uses it
+ */
+async function acceptShortcutName(
+  name: string,
+  program: ShellProgram,
+  confirm: (question: string) => Promise<boolean>
+): Promise<boolean> {
+  const { valid, error } = validateCommandName(name);
+  if (!valid) {
+    console.log(error);
+    return false;
+  }
+
+  const existing = findExistingCommand(name, program);
+  if (!existing) return true;
+  if (existing.essential) {
+    console.log(`Your shell needs that name (${existing.description}). Choose another one.`);
+    return false;
+  }
+  console.log(`That name is already taken on this computer: ${existing.description}`);
+  console.log("This only changes what happens when you type it. Scripts aren't affected.");
+  return confirm(`Use ${name} anyway?`);
+}
+
+/**
+ * Choose from a menu which command should open Dash, next to the full command.
+ * `current` is undefined before the first setup. Returns null for no shortcut.
+ */
+async function chooseShortcut(current: string | null | undefined, program: ShellProgram): Promise<string | null> {
+  const OTHER = Symbol("other");
+  const items: MenuItem<string | null | typeof OTHER>[] = [
+    ...(current && current !== DEFAULT_SHORTCUT ? [{ label: current, hint: "Keep your current shortcut", value: current }] : []),
+    {
+      label: DEFAULT_SHORTCUT,
+      hint: current === DEFAULT_SHORTCUT ? "Keep your current shortcut" : "Quick to type",
+      value: DEFAULT_SHORTCUT,
+    },
+    { label: "Another name", hint: "Type your own, such as p or dash", value: OTHER },
+    { label: "No shortcut", hint: `Only use ${FULL_COMMAND}`, value: null },
+  ];
+  const initialIndex = current === null ? items.length - 1 : 0;
+
+  const confirm = (question: string) => showMenu(question, [
+    { label: "No", hint: "Choose something else", value: false },
+    { label: "Yes", hint: "Use it for Dash", value: true },
+  ]);
+
+  while (true) {
+    console.log();
+    const choice = await showMenu("What would you like to type to open Dash?", items, initialIndex);
+    if (choice !== OTHER) {
+      const shortcut = choice as string | null;
+      if (shortcut === null || shortcut === current) return shortcut;
+      if (await acceptShortcutName(shortcut, program, confirm)) return shortcut;
+      continue;
+    }
+
+    let name: string;
+    while ((name = await askText("Type a name, such as p or dash:"))) {
+      if (name === FULL_COMMAND) return null;
+      if (await acceptShortcutName(name, program, confirm)) return name;
+    }
+  }
+}
+
+/**
+ * The same question for piped input, which can't use a menu
  */
 async function askForShortcut(prompt: Prompt, current: string | null, program: ShellProgram): Promise<string | null> {
   console.log("\nWhat would you like to type to open Dash?");
-  console.log("Choose any name, such as d, dash or p.");
-  console.log(
-    current
-      ? `(Leave empty to use ${current}, or type none to only use ${FULL_COMMAND})`
-      : `(Leave empty to only use ${FULL_COMMAND})`
-  );
+  console.log(`(Type a name, or none to only use ${FULL_COMMAND}. Leave empty for ${current ?? "none"}.)`);
 
   while (true) {
     const name = (await prompt.ask()) || current || "none";
     if (name === "none" || name === FULL_COMMAND) return null;
-
-    const { valid, error } = validateCommandName(name);
-    if (!valid) {
-      console.log(error);
-      continue;
-    }
-
-    const existing = findExistingCommand(name, program);
-    if (!existing) return name;
-    if (existing.essential) {
-      console.log(`Your shell needs that name (${existing.description}). Choose another one.`);
-      continue;
-    }
-    console.log(`That name is already taken on this computer: ${existing.description}`);
-    console.log("Using it for Dash only changes what happens when you type it. Scripts aren't affected.");
-    if (await prompt.confirm(`Use ${name} anyway?`)) return name;
+    if (await acceptShortcutName(name, program, (question) => prompt.confirm(question))) return name;
     console.log("Choose another name:");
   }
 }
@@ -584,9 +632,14 @@ export async function runSetup(args: string[] = []): Promise<void> {
   try {
     console.log();
     settings.projectsDir = await askForProjectsDir(prompt, settings.projectsDir || process.cwd());
-    shortcut = shortcutOption === undefined
-      ? await askForShortcut(prompt, current === undefined ? DEFAULT_SHORTCUT : current, program)
-      : shortcutOption;
+    if (shortcutOption !== undefined) {
+      shortcut = shortcutOption;
+    } else if (canShowMenu()) {
+      prompt.close(); // Only one reader can use the terminal at a time
+      shortcut = await chooseShortcut(current, program);
+    } else {
+      shortcut = await askForShortcut(prompt, current === undefined ? DEFAULT_SHORTCUT : current, program);
+    }
   } catch (error) {
     if (!(error instanceof PromptClosedError)) throw error;
     console.error("\nSetup stopped before the last question. Nothing was changed.");

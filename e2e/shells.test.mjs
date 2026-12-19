@@ -13,6 +13,8 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
 const WINDOWS = process.platform === "win32";
+const UP = "\x1b[A";
+const DOWN = "\x1b[B";
 if (WINDOWS && process.env.DASH_TEST_DISPOSABLE !== "1") {
   throw new Error("These tests overwrite your PowerShell and Bash profiles. Use e2e/windows/vm.sh.");
 }
@@ -338,7 +340,9 @@ for (const [name, shell] of Object.entries(SHELLS)) {
       it("is asked for on first run, and works in the next terminal", async () => {
         await runTui(["dash-cli"], [
           { see: "Where do you keep your projects?", press: `${projects}\r` },
-          { see: "What would you like to type", press: "jump\r" },
+          { see: "> d", press: DOWN },
+          { see: "> Another name", press: "\r" },
+          { see: "Type a name", press: "jump\r" },
         ]);
         await runTui(["jump", shell.pwdTo(out)], [
           { see: "with space", press: "b" },
@@ -347,11 +351,62 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         assert.equal(finalDir(), join(projects, "beta"));
       });
 
+      it("can be picked or turned down in the menu", async () => {
+        const projectsQuestion = { see: "Where do you keep your projects?", press: `${projects}\r` };
+        await runTui(["dash-cli"], [projectsQuestion, { see: "> d", press: "\r" }]);
+        assert.ok(opensWith("d"));
+        await runTui(["d --setup"], [
+          projectsQuestion,
+          { see: "> d", press: UP },
+          { see: "> No shortcut", press: "\r" },
+        ]);
+        assert.ok(opensWith("dash-cli"));
+        assert.ok(!opensWith("d"));
+      });
+
+      it("goes back to the menu from the name question", async () => {
+        await runTui(["dash-cli"], [
+          { see: "Where do you keep your projects?", press: `${projects}\r` },
+          { see: "> d", press: DOWN },
+          { see: "> Another name", press: "\r" },
+          { see: "Type a name", press: "\x1b" },
+          { see: "> d", press: "\r" },
+        ]);
+        assert.ok(opensWith("d"));
+      });
+
+      it("asks before using a taken name from the menu", async () => {
+        writeFileSync(profile, `${shell.original}${shell.define("mine")}\n`);
+        await runTui(["dash-cli"], [
+          { see: "Where do you keep your projects?", press: `${projects}\r` },
+          { see: "> d", press: DOWN },
+          { see: "> Another name", press: "\r" },
+          { see: "Type a name", press: "mine\r" },
+          { see: "already taken", press: "" },
+          { see: "> No", press: "\r" },
+          { see: "Type a name", press: "jump\r" },
+        ]);
+        assert.ok(opensWith("jump"));
+        assert.ok(!opensWith("mine"));
+      });
+
+      it("changes nothing when the menu is cancelled", async () => {
+        await runTui(["dash-cli"], [
+          { see: "Where do you keep your projects?", press: `${projects}\r` },
+          { see: "> d", press: "\x1b" },
+        ]);
+        assert.equal(readFileSync(profile, "utf8"), shell.original);
+        assert.equal(existsSync(join(home, ".dash-cli", "settings.json")), false);
+      });
+
       it("can be changed from a shell that has Dash loaded", async () => {
         answer("p");
         await runTui(["p --setup"], [
           { see: "Where do you keep your projects?", press: "\r" },
-          { see: "What would you like to type", press: "jump\r" },
+          { see: "> p", press: DOWN },
+          { see: "> d", press: DOWN },
+          { see: "> Another name", press: "\r" },
+          { see: "Type a name", press: "jump\r" },
         ]);
         assert.equal(block(), 1);
         assert.ok(opensWith("jump"));
