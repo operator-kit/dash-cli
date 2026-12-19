@@ -1,47 +1,108 @@
 // Baseline for the shell functions that `dash-cli --setup` installs. Each test
-// runs a real shell that loads its own profile. Runs only inside Docker, see
-// shells.Dockerfile.
+// runs a real shell that loads its own profile.
+//
+// On Linux every test gets its own home folder, inside Docker (see
+// shells.Dockerfile). Windows finds profiles through the user's real Documents
+// folder, so there the tests overwrite real profiles and Dash settings. They only
+// run when DASH_TEST_DISPOSABLE=1 says the machine can be thrown away.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
-const ORIGINAL_PROFILE = "# my own settings\nMINE=1\n";
+const WINDOWS = process.platform === "win32";
+if (WINDOWS && process.env.DASH_TEST_DISPOSABLE !== "1") {
+  throw new Error("These tests overwrite your PowerShell and Bash profiles. Use e2e/windows/vm.sh.");
+}
 
-const SHELLS = {
-  bash: {
-    setupArg: "bash",
-    profile: ".bashrc",
-    env: { SHELL: "/bin/bash" },
-    argv: (script) => ["bash", "-ic", script],
-    pwdTo: (file) => `pwd > ${file}`,
-    original: ORIGINAL_PROFILE,
-  },
-  zsh: {
-    setupArg: "bash",
-    profile: ".zshrc",
-    env: { SHELL: "/usr/bin/zsh" },
-    argv: (script) => ["zsh", "-ic", script],
-    pwdTo: (file) => `pwd > ${file}`,
-    original: ORIGINAL_PROFILE,
-  },
-  powershell: {
-    setupArg: "powershell",
-    profile: ".config/powershell/Microsoft.PowerShell_profile.ps1",
-    env: { SHELL: "/bin/bash", PATH: `/winprefix:${process.env.PATH}` },
-    argv: (script) => ["pwsh", "-NoLogo", "-Command", script],
-    pwdTo: (file) => `(Get-Location).Path | Set-Content ${file}`,
-    original: "# my own settings\n$MINE = 1\n",
-  },
+const CLI = join(execSync("npm root -g", { encoding: "utf8" }).trim(), "dash-cli", "dist", "index.js");
+
+const bash = {
+  setupArg: "bash",
+  profile: ".bashrc",
+  argv: (script) => ["bash", "-ic", script],
+  pwdTo: (file) => `pwd > "${file}"`,
+  pipe: (text, command) => `echo '${text}' | ${command}`,
+  original: "# my own settings\nMINE=1\n",
+  unsafeFolder: "zz$(touch pwned)",
 };
+const powershell = {
+  setupArg: "powershell",
+  profile: ".config/powershell/Microsoft.PowerShell_profile.ps1",
+  // Encoded, so that quotes in the script don't depend on command line parsing.
+  argv: (script) => [
+    "pwsh", "-NoLogo", "-OutputFormat", "Text",
+    "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64"),
+  ],
+  pwdTo: (file) => `(Get-Location).Path | Set-Content "${file}"`,
+  pipe: (text, command) => `'${text}' | ${command}`,
+  original: "# my own settings\n$MINE = 1\n",
+  unsafeFolder: "zz$(ni pwned)",
+};
+
+const SHELLS = WINDOWS
+  ? {
+      "Windows PowerShell 5.1": {
+        ...powershell,
+        profile: "Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1",
+        argv: (script) => ["powershell.exe", ...powershell.argv(script).slice(1)],
+      },
+      "PowerShell 7": {
+        ...powershell,
+        profile: "Documents/PowerShell/Microsoft.PowerShell_profile.ps1",
+        argv: (script) => ["pwsh.exe", ...powershell.argv(script).slice(1)],
+      },
+      "Git Bash": {
+        ...bash,
+        argv: (script) => ["C:\\Program Files\\Git\\bin\\bash.exe", "--login", "-ic", script],
+        pwdTo: (file) => `cygpath -w "$(pwd)" > "${file.replace(/\\/g, "/")}"`,
+      },
+    }
+  : {
+      bash: { ...bash, env: { SHELL: "/bin/bash" } },
+      zsh: {
+        ...bash,
+        profile: ".zshrc",
+        env: { SHELL: "/usr/bin/zsh" },
+        argv: (script) => ["zsh", "-ic", script],
+      },
+      "PowerShell 7": {
+        ...powershell,
+        env: { SHELL: "/bin/bash", PATH: `/winprefix:${process.env.PATH}` },
+      },
+    };
+
+// Starts a command in a pseudo-terminal. Linux has `script`; Windows needs a
+// native module, which vm.sh puts beside this file.
+async function startInTerminal([file, ...args], { env, cwd }) {
+  if (WINDOWS) {
+    const { default: pty } = await import("node-pty");
+    const terminal = pty.spawn(file, args, { env, cwd, cols: 100, rows: 40 });
+    return {
+      onData: (callback) => terminal.onData(callback),
+      onExit: (callback) => terminal.onExit(callback),
+      write: (text) => terminal.write(text),
+      kill: () => terminal.kill(),
+    };
+  }
+  const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+  const child = spawn("script", ["-qec", [file, ...args].map(quote).join(" "), "/dev/null"], { env, cwd });
+  return {
+    onData: (callback) => child.stdout.on("data", (chunk) => callback(String(chunk))),
+    onExit: (callback) => child.on("close", callback),
+    write: (text) => child.stdin.write(text),
+    kill: () => child.kill("SIGKILL"),
+  };
+}
 
 for (const [name, shell] of Object.entries(SHELLS)) {
   describe(name, () => {
     let home, projects, profile, out, env;
 
     const cli = (args, input) =>
-      spawnSync("dash-cli", args, { env, input, encoding: "utf8", cwd: home });
+      spawnSync(process.execPath, [CLI, ...args], { env, input, encoding: "utf8", cwd: home });
     const setup = () => {
       const result = cli(["--setup", shell.setupArg, "--alias"], `${projects}\n`);
       assert.equal(result.status, 0, result.stderr);
@@ -51,49 +112,56 @@ for (const [name, shell] of Object.entries(SHELLS)) {
       const [cmd, ...args] = shell.argv(lines.join("\n"));
       return spawnSync(cmd, args, { env, encoding: "utf8", cwd: home, timeout: 30_000 });
     };
+    const clean = () => {
+      const paths = WINDOWS
+        ? [".dash-cli", "dash-projects", "pwd.txt", "pwned", ".bashrc", ".bashrc.bkp", ".bashrc.bkp1",
+           ".bash_profile", "Documents/PowerShell", "Documents/WindowsPowerShell"].map((p) => join(home, p))
+        : [home];
+      for (const path of paths) rmSync(path, { recursive: true, force: true, maxRetries: 5 });
+    };
     const finalDir = () => readFileSync(out, "utf8").trim();
     const shortcuts = () => JSON.parse(cli(["--", "list", "--json"]).stdout).shortcuts;
     const block = () => readFileSync(profile, "utf8").split("# Dash CLI:").length - 1;
 
     // Runs lines in a pseudo-terminal, sending each key once its text appears.
-    const runTui = (lines, steps) =>
-      new Promise((resolve, reject) => {
-        const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
-        const command = shell.argv(lines.join("\n")).map(quote).join(" ");
-        const child = spawn("script", ["-qec", command, "/dev/null"], { env, cwd: home });
+    const runTui = async (lines, steps) => {
+      const terminal = await startInTerminal(shell.argv(lines.join("\n")), { env, cwd: home });
+      await new Promise((resolve, reject) => {
         const pending = [...steps];
         let seen = "";
         const timer = setTimeout(() => {
-          child.kill("SIGKILL");
+          terminal.kill();
           reject(new Error(`Timed out waiting for ${JSON.stringify(pending[0])}:\n${seen}`));
         }, 30_000);
-        child.stdout.on("data", (chunk) => {
-          seen += chunk;
+        terminal.onData((text) => {
+          seen += text;
           if (pending.length && seen.includes(pending[0].see)) {
             seen = "";
             const { press } = pending.shift();
-            setTimeout(() => child.stdin.write(press), 150);
+            setTimeout(() => terminal.write(press), 150);
           }
         });
-        child.on("close", () => {
+        terminal.onExit(() => {
           clearTimeout(timer);
           resolve();
         });
       });
+    };
 
     beforeEach(() => {
-      home = mkdtempSync("/tmp/dash-shell-");
-      projects = join(home, "projects");
+      home = WINDOWS ? homedir() : mkdtempSync("/tmp/dash-shell-");
+      if (WINDOWS) clean();
+      projects = join(home, "dash-projects");
       out = join(home, "pwd.txt");
       profile = join(home, shell.profile);
-      env = { ...process.env, HOME: home, TERM: "xterm-256color", ...shell.env };
+      env = { ...process.env, TERM: "xterm-256color", ...(WINDOWS ? {} : { HOME: home }), ...shell.env };
       for (const dir of ["alpha/.git", "beta/.git", "with space/.git"]) {
         mkdirSync(join(projects, dir), { recursive: true });
       }
       mkdirSync(dirname(profile), { recursive: true });
       writeFileSync(profile, shell.original);
     });
-    afterEach(() => rmSync(home, { recursive: true, force: true }));
+    afterEach(() => clean());
 
     describe("profile", () => {
       it("keeps existing content and backs it up", () => {
@@ -117,6 +185,25 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         assert.match(readFileSync(profile, "utf8"), /# added later/);
       });
 
+      // Windows sets PSModulePath for every program, so Git Bash looks like PowerShell.
+      const todo = name === "Git Bash" && "detected as PowerShell";
+      it("is found when setup isn't told which shell to use", { todo }, () => {
+        const { stdout, stderr } = run(shell.pipe(projects, "dash-cli --setup --alias"));
+        assert.equal(block(), 1, stdout + stderr);
+      });
+
+      // Each PowerShell version has its own profile folder, created on demand.
+      const bothVersions = { skip: !(WINDOWS && name.includes("PowerShell")), todo: "wrong version's profile" };
+      it("is found whichever PowerShell folders exist", bothVersions, () => {
+        for (const folders of [[], ["PowerShell", "WindowsPowerShell"]]) {
+          clean();
+          mkdirSync(projects, { recursive: true });
+          for (const folder of folders) mkdirSync(join(home, "Documents", folder), { recursive: true });
+          run(shell.pipe(projects, "dash-cli --setup --alias"));
+          assert.ok(existsSync(profile) && block() === 1, `folders: ${folders.join(", ") || "none"}`);
+        }
+      });
+
       it("removes only its block on uninstall", () => {
         setup();
         assert.equal(cli(["--uninstall", shell.setupArg]).status, 0);
@@ -129,14 +216,14 @@ for (const [name, shell] of Object.entries(SHELLS)) {
 
       for (const command of ["dash", "d"]) {
         it(`${command} <trigger> changes the shell's directory`, () => {
-          cli(["--", "add", "al", `cd "${projects}/alpha"`]);
+          cli(["--", "add", "al", `cd "${join(projects, "alpha")}"`]);
           run(`${command} al`, shell.pwdTo(out));
           assert.equal(finalDir(), join(projects, "alpha"));
         });
       }
 
       it("runs chained shortcuts in order", () => {
-        cli(["--", "add", "al", `cd "${projects}/alpha"`]);
+        cli(["--", "add", "al", `cd "${join(projects, "alpha")}"`]);
         cli(["--", "add", "say", "echo ran-second"]);
         const { stdout } = run("d al say", shell.pwdTo(out));
         assert.equal(finalDir(), join(projects, "alpha"));
@@ -144,10 +231,10 @@ for (const [name, shell] of Object.entries(SHELLS)) {
       });
 
       it("passes `--` and quoted arguments through", () => {
-        run(`d -- add sp "cd '${projects}/with space'" --name "My Project"`);
+        run(`d -- add sp "cd '${join(projects, "with space")}'" --name "My Project"`);
         assert.deepEqual(
           shortcuts().map(({ trigger, name, command }) => ({ trigger, name, command })),
-          [{ trigger: "sp", name: "My Project", command: [`cd '${projects}/with space'`] }]
+          [{ trigger: "sp", name: "My Project", command: [`cd '${join(projects, "with space")}'`] }]
         );
         run("d sp", shell.pwdTo(out));
         assert.equal(finalDir(), join(projects, "with space"));
@@ -187,8 +274,8 @@ for (const [name, shell] of Object.entries(SHELLS)) {
     describe("known issues", () => {
       beforeEach(setup);
 
-      it("runs the rest of the line once", { todo: name === "powershell" && "runs twice" }, () => {
-        cli(["--", "add", "al", `cd "${projects}/alpha"`]);
+      it("runs the rest of the line once", { todo: name.includes("PowerShell") && "runs twice" }, () => {
+        cli(["--", "add", "al", `cd "${join(projects, "alpha")}"`]);
         const { stdout } = run("d al; echo next-command");
         assert.equal(stdout.split("next-command").length - 1, 1);
       });
@@ -200,7 +287,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
       });
 
       it("doesn't run code in a folder's name", { todo: "executed" }, async () => {
-        mkdirSync(join(projects, "zz$(touch pwned)", ".git"), { recursive: true });
+        mkdirSync(join(projects, shell.unsafeFolder, ".git"), { recursive: true });
         await runTui(["d", shell.pwdTo(out)], [
           { see: "with space", press: "z" },
           { see: "> zz", press: "\r" },
