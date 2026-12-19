@@ -164,7 +164,7 @@ the npm package:
 dash-cli --uninstall                # Detect your shell
 dash-cli --uninstall bash           # Bash, Zsh or Git Bash
 dash-cli --uninstall powershell     # PowerShell
-npm uninstall -g dash-cli
+npm uninstall -g @operatorkit/dash-cli
 ```
 
 ## CLI Options

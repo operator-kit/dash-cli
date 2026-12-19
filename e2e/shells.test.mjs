@@ -17,7 +17,7 @@ if (WINDOWS && process.env.DASH_TEST_DISPOSABLE !== "1") {
   throw new Error("These tests overwrite your PowerShell and Bash profiles. Use e2e/windows/vm.sh.");
 }
 
-const CLI = join(execSync("npm root -g", { encoding: "utf8" }).trim(), "dash-cli", "dist", "index.js");
+const CLI = join(execSync("npm root -g", { encoding: "utf8" }).trim(), "@operatorkit", "dash-cli", "dist", "index.js");
 
 const bash = {
   setupArg: "bash",
@@ -74,7 +74,8 @@ const SHELLS = WINDOWS
         env: { SHELL: "/usr/bin/zsh" },
         argv: (script) => ["zsh", "-ic", script],
       },
-      "PowerShell 7": {
+      "PowerShell 7": { ...powershell, env: { SHELL: "/bin/bash" } },
+      "PowerShell 7, npm's Windows layout": {
         ...powershell,
         env: { SHELL: "/bin/bash", PATH: `/winprefix:${process.env.PATH}` },
       },
@@ -254,6 +255,23 @@ for (const [name, shell] of Object.entries(SHELLS)) {
           [{ trigger: "sp", name: "My Project", command: [`cd '${join(projects, "with space")}'`] }]
         );
         run("d sp", shell.pwdTo(out));
+        assert.equal(finalDir(), join(projects, "with space"));
+      });
+
+      // pnpm and Volta put launchers in a folder without node_modules.
+      it("works when another package manager installed it", { skip: !WINDOWS || shell.setupArg !== "powershell" }, () => {
+        const bin = join(projects, "other bin");
+        mkdirSync(bin);
+        writeFileSync(join(bin, "dash-cli.cmd"), `@echo other-launcher 1>&2\r\n@node "${CLI}" %*\r\n`);
+        writeFileSync(join(bin, "dash-cli.ps1"), `throw "This launcher drops --"\n`);
+        const { stderr, stdout } = run(
+          `$env:PATH = "${bin};$env:PATH"`,
+          `d -- add sp "cd '${join(projects, "with space")}'" --name "My Project"`,
+          "d sp",
+          shell.pwdTo(out)
+        );
+        assert.match(stderr + stdout, /other-launcher/);
+        assert.equal(shortcuts()[0].name, "My Project");
         assert.equal(finalDir(), join(projects, "with space"));
       });
 

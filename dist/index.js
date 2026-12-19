@@ -16260,10 +16260,15 @@ function getPowerShellWrapper(shortcut) {
     '    $exe = if ($IsWindows -or $PSVersionTable.PSVersion -lt "6.0") { ".exe" } else { "" }',
     "    $cmdSource = (Get-Command dash-cli -CommandType Application, ExternalScript | Select-Object -First 1).Source",
     "    $npmPrefix = Split-Path $cmdSource",
-    '    $scriptPath = Join-Path $npmPrefix "node_modules\\dash-cli\\dist\\index.js"',
+    '    $scriptPath = Join-Path $npmPrefix "node_modules\\@operatorkit\\dash-cli\\dist\\index.js"',
     '    $env:DASH_CLI_SHELL = "1"',
-    "    if ($rawArgs) {",
+    "    if ($rawArgs -and (Test-Path -LiteralPath $scriptPath)) {",
     '        Invoke-Expression "node$exe `"$scriptPath`" $rawArgs"',
+    "    } elseif ($rawArgs) {",
+    // Other package managers and systems keep the script elsewhere. Avoid their
+    // .ps1 launchers, which drop `--`.
+    "        $cmdSource = (Get-Command dash-cli -CommandType Application | Select-Object -First 1).Source",
+    '        Invoke-Expression "& `"$cmdSource`" $rawArgs"',
     "    } else {",
     "        & $cmdSource",
     "    }",

@@ -123,6 +123,9 @@ describe("setup", () => {
     const profile = readFileSync(profilePath, "utf-8");
     expect(profile).toContain("function dash-cli");
     expect(profile).not.toContain("Set-Alias");
+    // The function still works with a wrong path, but not as npm installs it.
+    const { name } = JSON.parse(readFileSync("package.json", "utf-8"));
+    expect(profile).toContain(`"node_modules\\${name.replace("/", "\\")}\\dist\\index.js"`);
 
     await runUninstall("powershell");
 
