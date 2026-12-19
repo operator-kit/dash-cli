@@ -10,6 +10,7 @@ import type {
   ShortcutsData,
   ValidationResult,
 } from "./types.js";
+import { buildCdCommand, buildLegacyCdCommand } from "./cd-command.js";
 
 const CONFIG_DIR = join(homedir(), ".dash-cli");
 const SHORTCUTS_FILE = join(CONFIG_DIR, "shortcuts.json");
@@ -385,9 +386,7 @@ export function moveShortcut(id: string, targetIndex: number): Shortcut[] {
  * Generates a default command array from a path.
  */
 export function generateCommand(path: string): string[] {
-  // Escape quotes in path for shell safety
-  const escapedPath = path.replace(/"/g, '\\"');
-  return [`cd "${escapedPath}"`];
+  return [buildCdCommand(path)];
 }
 
 /**
@@ -407,9 +406,9 @@ export function generateUniqueTrigger(shortcuts: Shortcut[]): string {
  */
 export function findShortcutByPath(path: string): Shortcut | undefined {
   const shortcuts = getShortcuts();
-  const expectedCmd = generateCommand(path)[0];
+  const expected = [buildCdCommand(path), buildLegacyCdCommand(path)];
 
-  return shortcuts.find((s) => s.command.some((cmd) => cmd === expectedCmd));
+  return shortcuts.find((s) => s.command.some((cmd) => expected.includes(cmd)));
 }
 
 // ============================================================================

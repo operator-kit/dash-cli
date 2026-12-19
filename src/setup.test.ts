@@ -3,6 +3,34 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// What version 1.0.0 wrote to PowerShell profiles.
+const POWERSHELL_BLOCK_1_0_0 = String.raw`
+# Dash CLI: Navigate to projects
+function dash {
+    $rawLine = $MyInvocation.Line
+    $rawArgs = ""
+    if ($rawLine -match '\b(d|dash)\s+(.*)$') {
+        $rawArgs = $Matches[2]
+    }
+    $exe = if ($IsWindows -or $PSVersionTable.PSVersion -lt "6.0") { ".exe" } else { "" }
+    $cmdSource = (Get-Command dash-cli).Source
+    $npmPrefix = Split-Path $cmdSource
+    $scriptPath = Join-Path $npmPrefix "node_modules\dash-cli\dist\index.js"
+    if ($rawArgs) {
+        Invoke-Expression "node$exe ${"`"}"$scriptPath${"`"}" $rawArgs"
+    } else {
+        & dash-cli
+    }
+    $cmdFile = "/home/me/.dash-cli/last-command"
+    if (Test-Path $cmdFile) {
+        $commands = Get-Content $cmdFile -Raw
+        if ($commands) { Invoke-Expression $commands }
+        Remove-Item $cmdFile -Force -ErrorAction SilentlyContinue
+    }
+}
+Set-Alias -Name d -Value dash
+`;
+
 let home: string;
 let answers: string[];
 const close = vi.fn();
@@ -85,6 +113,29 @@ describe("setup", () => {
     await runUninstall("powershell");
 
     expect(readFileSync(profilePath, "utf-8")).not.toContain("# Dash CLI:");
+  });
+
+  it("replaces the PowerShell function from an earlier version", async () => {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const { dirname } = await import("node:path");
+    const projectsDir = join(home, "projects");
+    const profilePath = process.platform === "win32"
+      ? join(home, "Documents", "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1")
+      : join(home, ".config", "powershell", "Microsoft.PowerShell_profile.ps1");
+    mkdirSync(projectsDir);
+    mkdirSync(dirname(profilePath), { recursive: true });
+    writeFileSync(profilePath, `$before = 1\n${POWERSHELL_BLOCK_1_0_0}$after = 1\n`);
+    answers = [projectsDir];
+    const { runSetup } = await importSetup();
+
+    await runSetup("powershell", "--alias");
+
+    const profile = readFileSync(profilePath, "utf-8");
+    expect(profile.split("# Dash CLI:")).toHaveLength(2);
+    expect(profile.split("Set-Alias -Name d")).toHaveLength(2);
+    expect(profile).not.toContain("(d|dash)");
+    expect(profile).toMatch(/^\$before = 1\n/);
+    expect(profile).toContain("$after = 1\n");
   });
 
   it("rejects unknown shells", async () => {

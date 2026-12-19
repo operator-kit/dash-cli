@@ -108,9 +108,7 @@ picker works in a pseudo-terminal, and that setup and uninstall leave the rest o
 the profile alone.
 
 These tests record behaviour that already works across platforms. Treat a failure
-as a regression in the change, not as a reason to update the test. Tests under
-"known issues" describe wanted behaviour that doesn't hold yet. They are marked
-`todo`, so they don't fail the run. Remove the mark when fixing one.
+as a regression in the change, not as a reason to update the test.
 
 The container recreates npm's Windows folder layout for PowerShell, but it is
 still Linux. Use the Windows VM below for real Windows shells. macOS and WSL

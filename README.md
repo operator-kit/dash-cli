@@ -71,7 +71,7 @@ Commands:
 Press `Ctrl+T` on any project or recent item to quickly add it as a shortcut. This creates a shortcut with:
 - Name: the project path
 - Trigger: next available number (1, 2, 3...)
-- Command: `cd "/path/to/project"`
+- Command: `cd '/path/to/project'`
 
 To delete a shortcut, select it in the Shortcuts section and press `Ctrl+D` (confirm with y/n).
 

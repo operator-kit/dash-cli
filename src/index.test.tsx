@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   runUninstall: vi.fn(),
   getRecentAsync: vi.fn(),
   addRecent: vi.fn(),
+  clearLastCommand: vi.fn(),
   writeLastCommand: vi.fn(),
   getShortcutsAsync: vi.fn(),
   getShortcutByTriggerAsync: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("./components/App.js", () => ({
 vi.mock("./history.js", () => ({
   getRecentAsync: mocks.getRecentAsync,
   addRecent: mocks.addRecent,
+  clearLastCommand: mocks.clearLastCommand,
   writeLastCommand: mocks.writeLastCommand,
 }));
 
@@ -90,6 +92,13 @@ describe("index entrypoint", () => {
 
     expect(mocks.initLog).toHaveBeenCalledWith(true);
     expect(mocks.dispatch).toHaveBeenCalledWith(["list", "--json"]);
+  });
+
+  it("clears an unused command file before doing anything else", async () => {
+    await importIndex(["--", "list"]);
+
+    expect(mocks.clearLastCommand.mock.invocationCallOrder[0])
+      .toBeLessThan(mocks.dispatch.mock.invocationCallOrder[0]);
   });
 
   it("routes setup and uninstall commands", async () => {

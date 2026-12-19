@@ -25,6 +25,7 @@ const bash = {
   argv: (script) => ["bash", "-ic", script],
   pwdTo: (file) => `pwd > "${file}"`,
   pipe: (text, command) => `echo '${text}' | ${command}`,
+  passThrough: "cat",
   original: "# my own settings\nMINE=1\n",
   unsafeFolder: "zz$(touch pwned)",
 };
@@ -36,8 +37,9 @@ const powershell = {
     "pwsh", "-NoLogo", "-OutputFormat", "Text",
     "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64"),
   ],
-  pwdTo: (file) => `(Get-Location).Path | Set-Content "${file}"`,
+  pwdTo: (file) => `(Get-Location).Path | Set-Content -Encoding UTF8 "${file}"`,
   pipe: (text, command) => `'${text}' | ${command}`,
+  passThrough: "Out-String",
   original: "# my own settings\n$MINE = 1\n",
   unsafeFolder: "zz$(ni pwned)",
 };
@@ -119,7 +121,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         : [home];
       for (const path of paths) rmSync(path, { recursive: true, force: true, maxRetries: 5 });
     };
-    const finalDir = () => readFileSync(out, "utf8").trim();
+    const finalDir = () => readFileSync(out, "utf8").replace(/^\ufeff/, "").trim();
     const shortcuts = () => JSON.parse(cli(["--", "list", "--json"]).stdout).shortcuts;
     const block = () => readFileSync(profile, "utf8").split("# Dash CLI:").length - 1;
 
@@ -185,15 +187,14 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         assert.match(readFileSync(profile, "utf8"), /# added later/);
       });
 
-      // Windows sets PSModulePath for every program, so Git Bash looks like PowerShell.
-      const todo = name === "Git Bash" && "detected as PowerShell";
-      it("is found when setup isn't told which shell to use", { todo }, () => {
+      // Windows sets PSModulePath for every program, so Git Bash can look like PowerShell.
+      it("is found when setup isn't told which shell to use", () => {
         const { stdout, stderr } = run(shell.pipe(projects, "dash-cli --setup --alias"));
         assert.equal(block(), 1, stdout + stderr);
       });
 
       // Each PowerShell version has its own profile folder, created on demand.
-      const bothVersions = { skip: !(WINDOWS && name.includes("PowerShell")), todo: "wrong version's profile" };
+      const bothVersions = { skip: !(WINDOWS && name.includes("PowerShell")) };
       it("is found whichever PowerShell folders exist", bothVersions, () => {
         for (const folders of [[], ["PowerShell", "WindowsPowerShell"]]) {
           clean();
@@ -202,6 +203,17 @@ for (const [name, shell] of Object.entries(SHELLS)) {
           run(shell.pipe(projects, "dash-cli --setup --alias"));
           assert.ok(existsSync(profile) && block() === 1, `folders: ${folders.join(", ") || "none"}`);
         }
+      });
+
+      it("is updated along with the other PowerShell version's", bothVersions, () => {
+        setup();
+        const folder = name.includes("5.1") ? "PowerShell" : "WindowsPowerShell";
+        const other = join(home, "Documents", folder, "Microsoft.PowerShell_profile.ps1");
+        mkdirSync(dirname(other), { recursive: true });
+        writeFileSync(other, readFileSync(profile, "utf8").replace("function dash", "# old\nfunction dash"));
+        run(shell.pipe(projects, "dash-cli --setup --alias"));
+        assert.equal(block(), 1);
+        assert.equal(readFileSync(other, "utf8"), readFileSync(profile, "utf8"));
       });
 
       it("removes only its block on uninstall", () => {
@@ -246,6 +258,25 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         assert.equal(finalDir(), home);
       });
 
+      it("runs the rest of the line once", () => {
+        cli(["--", "add", "al", `cd "${join(projects, "alpha")}"`]);
+        const { stdout } = run("d al; echo next-command", shell.pwdTo(out));
+        assert.equal(stdout.split("next-command").length - 1, 1);
+        assert.equal(finalDir(), join(projects, "alpha"));
+      });
+
+      it("can be piped", () => {
+        cli(["--", "add", "say", "echo hi"]);
+        const { stdout } = run(`d -- list --json | ${shell.passThrough}`);
+        assert.equal(stdout.split('"trigger"').length - 1, 1, stdout);
+      });
+
+      it("ignores commands left by a run outside the function", () => {
+        cli(["--", "add", "say", "echo left-over"]);
+        cli(["say"]);
+        assert.doesNotMatch(run("d -- help").stdout, /left-over/);
+      });
+
       it("removes the command file after use", () => {
         cli(["--", "add", "say", "echo hi"]);
         run("d say");
@@ -264,35 +295,21 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         assert.equal(finalDir(), join(projects, "beta"));
       });
 
+      for (const [folder, key] of [["it's mine", "'"], ["Café", "f"], [shell.unsafeFolder, "z"]]) {
+        it(`opens a folder named ${folder}`, async () => {
+          mkdirSync(join(projects, folder, ".git"), { recursive: true });
+          await runTui(["d", shell.pwdTo(out)], [
+            { see: "with space", press: key },
+            { see: `> ${folder.slice(0, 2)}`, press: "\r" },
+          ]);
+          assert.equal(finalDir(), join(projects, folder));
+          assert.equal(existsSync(join(home, "pwned")), false);
+        });
+      }
+
       it("stays put when cancelled", async () => {
         await runTui(["d", shell.pwdTo(out)], [{ see: "with space", press: "\x1b" }]);
         assert.equal(finalDir(), home);
-      });
-    });
-
-    // Wanted behaviour that doesn't hold yet. Remove `todo` with each fix.
-    describe("known issues", () => {
-      beforeEach(setup);
-
-      it("runs the rest of the line once", { todo: name.includes("PowerShell") && "runs twice" }, () => {
-        cli(["--", "add", "al", `cd "${join(projects, "alpha")}"`]);
-        const { stdout } = run("d al; echo next-command");
-        assert.equal(stdout.split("next-command").length - 1, 1);
-      });
-
-      it("ignores commands left by a run outside the function", { todo: "replayed" }, () => {
-        cli(["--", "add", "say", "echo left-over"]);
-        cli(["say"]);
-        assert.doesNotMatch(run("d -- help").stdout, /left-over/);
-      });
-
-      it("doesn't run code in a folder's name", { todo: "executed" }, async () => {
-        mkdirSync(join(projects, shell.unsafeFolder, ".git"), { recursive: true });
-        await runTui(["d", shell.pwdTo(out)], [
-          { see: "with space", press: "z" },
-          { see: "> zz", press: "\r" },
-        ]);
-        assert.equal(existsSync(join(home, "pwned")), false);
       });
     });
   });

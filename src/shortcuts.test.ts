@@ -52,7 +52,8 @@ describe("shortcuts", () => {
       pinned: false,
     });
 
-    expect(one.command).toEqual(['cd "/work/\\"one\\""']);
+    expect(one.command).toEqual([`cd '/work/"one"'`]);
+    expect(shortcuts.findShortcutByPath('/work/"one"')?.id).toBe(one.id);
     expect(shortcuts.getShortcutByTrigger("ONE")?.id).toBe(one.id);
     expect(shortcuts.getShortcutByTrigger("two")).toBeUndefined();
     await expect(shortcuts.getShortcutByTriggerAsync("Two")).resolves.toMatchObject({ id: two.id });

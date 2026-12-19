@@ -6326,6 +6326,29 @@ var require_jsx_runtime = __commonJS({
   }
 });
 
+// src/cd-command.ts
+function buildCdCommand(path2) {
+  if (!SINGLE_QUOTES.test(path2))
+    return `cd '${path2}'`;
+  let start = path2.startsWith("\\") ? path2.replace(/\\/g, "/") : path2, parts = start.slice(1).split(SINGLE_QUOTES).filter((part) => part !== "").map((part) => SINGLE_QUOTES.test(part) ? `"${part}"` : `'${part}'`);
+  return `cd ${start[0]}${parts.join("")}`;
+}
+function buildLegacyCdCommand(path2) {
+  return `cd "${path2.replace(/"/g, '\\"')}"`;
+}
+function parseCdCommand(command) {
+  let argument = command.match(/^cd\s+(.+)$/)?.[1];
+  if (!argument) return null;
+  let legacy = argument.match(/^"((?:\\"|[^"])+)"$/);
+  return legacy ? legacy[1].replace(/\\"/g, '"') : /^(?:[^\s'"]|'[^']*'|"[^"]*")+$/.test(argument) ? argument.replace(/'([^']*)'|"([^"]*)"/g, (_, single, double) => single ?? double) : /['"]/.test(argument) ? null : argument;
+}
+var SINGLE_QUOTES, init_cd_command = __esm({
+  "src/cd-command.ts"() {
+    "use strict";
+    SINGLE_QUOTES = /(['\u2018-\u201b]+)/;
+  }
+});
+
 // src/shortcuts.ts
 import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync4, writeFileSync as writeFileSync3 } from "fs";
 import { readFile as readFile3, mkdir as mkdir3, access as access3 } from "fs/promises";
@@ -6474,7 +6497,7 @@ function moveShortcut(id, targetIndex) {
   })), saveShortcutsData(data), data.shortcuts;
 }
 function generateCommand(path2) {
-  return [`cd "${path2.replace(/"/g, '\\"')}"`];
+  return [buildCdCommand(path2)];
 }
 function generateUniqueTrigger(shortcuts) {
   let existing = new Set(shortcuts.map((s) => s.trigger.toLowerCase())), num = 1;
@@ -6483,8 +6506,8 @@ function generateUniqueTrigger(shortcuts) {
   return String(num);
 }
 function findShortcutByPath(path2) {
-  let shortcuts = getShortcuts(), expectedCmd = generateCommand(path2)[0];
-  return shortcuts.find((s) => s.command.some((cmd) => cmd === expectedCmd));
+  let shortcuts = getShortcuts(), expected = [buildCdCommand(path2), buildLegacyCdCommand(path2)];
+  return shortcuts.find((s) => s.command.some((cmd) => expected.includes(cmd)));
 }
 async function pathExists3(p) {
   try {
@@ -6517,6 +6540,7 @@ async function getShortcutByTriggerAsync(trigger) {
 var CONFIG_DIR3, SHORTCUTS_FILE, init_shortcuts = __esm({
   "src/shortcuts.ts"() {
     "use strict";
+    init_cd_command();
     CONFIG_DIR3 = join4(homedir4(), ".dash-cli"), SHORTCUTS_FILE = join4(CONFIG_DIR3, "shortcuts.json");
   }
 });
@@ -14769,7 +14793,7 @@ async function loadSettingsAsync() {
 }
 
 // src/history.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "fs";
+import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync3, rmSync, writeFileSync as writeFileSync2 } from "fs";
 import { readFile as readFile2, mkdir as mkdir2, access as access2 } from "fs/promises";
 import { join as join2 } from "path";
 import { homedir as homedir2 } from "os";
@@ -14801,6 +14825,9 @@ function addRecent(path2, displayName) {
 function writeLastCommand(commands2) {
   ensureConfigDir2(), writeFileSync2(COMMAND_FILE, commands2.join(`
 `));
+}
+function clearLastCommand() {
+  rmSync(COMMAND_FILE, { force: !0 });
 }
 function clearHistory() {
   saveHistory({ recent: [] });
@@ -15599,6 +15626,7 @@ function saveCache(projects, projectsDir, maxDepth, skipDirs) {
 
 // src/components/App.tsx
 init_shortcuts();
+init_cd_command();
 var import_jsx_runtime5 = __toESM(require_jsx_runtime(), 1), PAGE_SIZE = 10, TAB_PROJECTS = 0, TAB_SHORTCUTS = 1, TAB_SETTINGS = 2, TAB_COUNT = 3, TAB_LABELS = ["Projects", "Shortcuts", "Settings"];
 function getDisplayName(path2, projectsDir) {
   return relative2(projectsDir, path2).replace(/\\/g, "/") || basename2(path2);
@@ -15647,9 +15675,9 @@ function App2({ initialSettings, recentEntries: initialRecentEntries, shortcutEn
   let currentLevel = navStack[navStack.length - 1], currentProjects = currentLevel.projects, isAtRoot = navStack.length === 1, exactShortcutPaths = (0, import_react27.useMemo)(() => {
     let paths = /* @__PURE__ */ new Set();
     for (let sc of shortcutEntries)
-      if (sc.command.length === 1) {
-        let pathMatch = sc.command[0].match(/^cd\s+"([^"]+)"$/);
-        pathMatch && paths.add(pathMatch[1]);
+      if (sc.command.length === 1 && /['"]$/.test(sc.command[0])) {
+        let path2 = parseCdCommand(sc.command[0]);
+        path2 && paths.add(path2);
       }
     return paths;
   }, [shortcutEntries]), recentPaths = (0, import_react27.useMemo)(
@@ -15666,13 +15694,10 @@ function App2({ initialSettings, recentEntries: initialRecentEntries, shortcutEn
   }, [projects]), triggersByPath = (0, import_react27.useMemo)(() => {
     let map = /* @__PURE__ */ new Map();
     for (let sc of shortcutEntries) {
-      let firstCmd = sc.command[0];
-      if (firstCmd?.startsWith("cd ")) {
-        let pathMatch = firstCmd.match(/^cd\s+"?([^"]+)"?$/);
-        if (pathMatch) {
-          let path2 = pathMatch[1], existing = map.get(path2) || [];
-          existing.push(sc.trigger), map.set(path2, existing);
-        }
+      let path2 = parseCdCommand(sc.command[0] ?? "");
+      if (path2) {
+        let existing = map.get(path2) || [];
+        existing.push(sc.trigger), map.set(path2, existing);
       }
     }
     return map;
@@ -15681,7 +15706,7 @@ function App2({ initialSettings, recentEntries: initialRecentEntries, shortcutEn
     if (isAtRoot && settings.showShortcuts && shortcutEntries.length > 0) {
       list.push({ type: "header", label: "Shortcuts" });
       for (let sc of shortcutEntries.filter((s) => s.pinned !== !1)) {
-        let scPath = sc.command.find((c) => c.startsWith("cd "))?.match(/^cd\s+"?([^"]+)"?$/)?.[1] || "", project = scPath ? allProjectsMap.get(scPath) : void 0, selectionKey = `sc-${sc.id}`, idx = list.length;
+        let cdCmd = sc.command.find((c) => c.startsWith("cd ")), scPath = cdCmd && parseCdCommand(cdCmd) || "", project = scPath ? allProjectsMap.get(scPath) : void 0, selectionKey = `sc-${sc.id}`, idx = list.length;
         list.push({
           type: "project",
           label: sc.name,
@@ -16117,10 +16142,16 @@ function getPowerShellWrapper(withAlias) {
     "",
     "# Dash CLI: Navigate to projects",
     "function dash {",
-    "    $rawLine = $MyInvocation.Line",
+    // PowerShell drops `--` from a function's arguments, so read them from the
+    // typed line instead. Parsing it finds where this command ends, so `;` and `|`
+    // aren't included, and works whatever name the function was called by.
     '    $rawArgs = ""',
-    "    if ($rawLine -match '\\b(d|dash)\\s+(.*)$') {",
-    "        $rawArgs = $Matches[2]",
+    "    $dashLine = ([string]$MyInvocation.Line).Substring([Math]::Max(0, $MyInvocation.OffsetInLine - 1))",
+    "    $dashAst = [System.Management.Automation.Language.Parser]::ParseInput($dashLine, [ref]$null, [ref]$null).Find({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true)",
+    "    if ($dashAst -and $dashAst.CommandElements.Count -gt 1) {",
+    "        $dashStart = $dashAst.CommandElements[1].Extent.StartOffset",
+    "        $dashEnd = $dashAst.CommandElements[$dashAst.CommandElements.Count - 1].Extent.EndOffset",
+    "        $rawArgs = $dashLine.Substring($dashStart, $dashEnd - $dashStart)",
     "    }",
     '    $exe = if ($IsWindows -or $PSVersionTable.PSVersion -lt "6.0") { ".exe" } else { "" }',
     "    $cmdSource = (Get-Command dash-cli).Source",
@@ -16133,7 +16164,8 @@ function getPowerShellWrapper(withAlias) {
     "    }",
     `    $cmdFile = "${COMMAND_FILE2.replace(/\\/g, "\\\\")}"`,
     "    if (Test-Path $cmdFile) {",
-    "        $commands = Get-Content $cmdFile -Raw",
+    // Windows PowerShell 5.1 would otherwise misread names like "Café".
+    "        $commands = Get-Content $cmdFile -Raw -Encoding UTF8",
     "        if ($commands) { Invoke-Expression $commands }",
     "        Remove-Item $cmdFile -Force -ErrorAction SilentlyContinue",
     "    }",
@@ -16145,8 +16177,8 @@ Set-Alias -Name d -Value dash
 `), wrapper;
 }
 function detectShell() {
-  let shell = process.env.SHELL || "";
-  return process.env.PSModulePath ? "powershell" : shell.includes("bash") || shell.includes("zsh") ? "bash" : process.platform === "win32" ? "powershell" : "bash";
+  let shell = process.env.SHELL || "", psModulePath = process.env.PSModulePath;
+  return process.platform === "win32" && process.env.MSYSTEM ? "bash" : psModulePath ? "powershell" : shell.includes("bash") || shell.includes("zsh") ? "bash" : process.platform === "win32" ? "powershell" : "bash";
 }
 function getBashConfigFile() {
   let home = homedir7();
@@ -16190,10 +16222,23 @@ function getPowerShellProfileCandidates() {
     ])
   );
 }
+function getCallingPowerShellFolder() {
+  let modulePaths = (process.env.PSModulePath ?? "").split(";");
+  if (modulePaths.some((p) => /[\\/]PowerShell[\\/]Modules[\\/]?$/i.test(p)))
+    return "PowerShell";
+  let programFiles = (process.env.ProgramFiles ?? "C:\\Program Files").toLowerCase(), isUserFolder = (p) => /[\\/]WindowsPowerShell[\\/]Modules[\\/]?$/i.test(p) && !p.toLowerCase().startsWith(programFiles);
+  return modulePaths.some(isUserFolder) ? "WindowsPowerShell" : null;
+}
+function getPowerShellProfilesWithDash() {
+  return getPowerShellProfileCandidates().filter((profilePath) => existsSync8(profilePath) && readFileSync7(profilePath, "utf-8").includes("# Dash CLI:"));
+}
 function getPowerShellProfile() {
   if (process.platform !== "win32")
     return getPowerShellProfileCandidates()[0];
-  let existingDashProfile = getPowerShellProfileCandidates().find((profilePath) => existsSync8(profilePath) && readFileSync7(profilePath, "utf-8").includes("# Dash CLI:"));
+  let callingFolder = getCallingPowerShellFolder();
+  if (callingFolder)
+    return join8(getPowerShellDocumentsDirs()[0], callingFolder, "Microsoft.PowerShell_profile.ps1");
+  let existingDashProfile = getPowerShellProfilesWithDash()[0];
   if (existingDashProfile)
     return existingDashProfile;
   for (let docsDir of getPowerShellDocumentsDirs()) {
@@ -16248,15 +16293,20 @@ function setupBash(withAlias) {
   Reload with: ${sourceCmd}`), console.log("  Or restart your terminal.");
 }
 function setupPowerShell(withAlias) {
-  let profilePath = getPowerShellProfile(), isUpdate = !1, profileDir = dirname2(profilePath);
+  for (let profilePath of uniquePaths([getPowerShellProfile(), ...getPowerShellProfilesWithDash()]))
+    writePowerShellProfile(profilePath, withAlias);
+  withAlias && console.log("  Added 'd' alias for quick access."), console.log(`
+  Reload with: . $PROFILE`), console.log("  Or restart PowerShell.");
+}
+function writePowerShellProfile(profilePath, withAlias) {
+  let isUpdate = !1, profileDir = dirname2(profilePath);
   existsSync8(profileDir) || mkdirSync5(profileDir, { recursive: !0 });
   let backupPath = backupFile(profilePath);
   if (backupPath && console.log(`  Backup created: ${backupPath}`), existsSync8(profilePath)) {
     let content = readFileSync7(profilePath, "utf-8");
     content.includes("# Dash CLI:") && (content = removeExistingConfig(content), writeFileSync6(profilePath, content), isUpdate = !0);
   }
-  appendFileSync2(profilePath, getPowerShellWrapper(withAlias)), console.log(`\u2713 ${isUpdate ? "Updated" : "Added to"} ${profilePath}`), withAlias && console.log("  Added 'd' alias for quick access."), console.log(`
-  Reload with: . $PROFILE`), console.log("  Or restart PowerShell.");
+  appendFileSync2(profilePath, getPowerShellWrapper(withAlias)), console.log(`\u2713 ${isUpdate ? "Updated" : "Added to"} ${profilePath}`);
 }
 function uninstallBash() {
   let configFile = getBashConfigFile(), bashConfigFile = toBashPath(configFile);
@@ -16274,7 +16324,7 @@ function uninstallBash() {
   Reload with: source ${bashConfigFile}`), console.log("  Or restart your terminal.");
 }
 function uninstallPowerShell() {
-  let profilesWithDash = getPowerShellProfileCandidates().filter((profilePath) => existsSync8(profilePath) && readFileSync7(profilePath, "utf-8").includes("# Dash CLI:"));
+  let profilesWithDash = getPowerShellProfilesWithDash();
   if (profilesWithDash.length === 0) {
     console.log("No Dash CLI shell integration found in PowerShell profiles."), console.log("Nothing to remove.");
     return;
@@ -16311,7 +16361,7 @@ Done. You can now uninstall the npm package if needed.`);
 var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
 async function main() {
   let args = process.argv.slice(2), debugMode = args.includes("--debug"), filteredArgs = args.filter((arg) => arg !== "--debug");
-  initLog(debugMode), log("main() started"), log(`args: ${JSON.stringify(filteredArgs)}`);
+  initLog(debugMode), log("main() started"), log(`args: ${JSON.stringify(filteredArgs)}`), clearLastCommand();
   let separatorIndex = filteredArgs.indexOf("--");
   if (separatorIndex !== -1) {
     log("CLI mode detected");

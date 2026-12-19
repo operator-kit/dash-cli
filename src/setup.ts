@@ -106,10 +106,16 @@ function getPowerShellWrapper(withAlias: boolean): string {
     "",
     "# Dash CLI: Navigate to projects",
     "function dash {",
-    "    $rawLine = $MyInvocation.Line",
+    // PowerShell drops `--` from a function's arguments, so read them from the
+    // typed line instead. Parsing it finds where this command ends, so `;` and `|`
+    // aren't included, and works whatever name the function was called by.
     '    $rawArgs = ""',
-    "    if ($rawLine -match '\\b(d|dash)\\s+(.*)$') {",
-    "        $rawArgs = $Matches[2]",
+    "    $dashLine = ([string]$MyInvocation.Line).Substring([Math]::Max(0, $MyInvocation.OffsetInLine - 1))",
+    "    $dashAst = [System.Management.Automation.Language.Parser]::ParseInput($dashLine, [ref]$null, [ref]$null).Find({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true)",
+    "    if ($dashAst -and $dashAst.CommandElements.Count -gt 1) {",
+    "        $dashStart = $dashAst.CommandElements[1].Extent.StartOffset",
+    "        $dashEnd = $dashAst.CommandElements[$dashAst.CommandElements.Count - 1].Extent.EndOffset",
+    "        $rawArgs = $dashLine.Substring($dashStart, $dashEnd - $dashStart)",
     "    }",
     '    $exe = if ($IsWindows -or $PSVersionTable.PSVersion -lt "6.0") { ".exe" } else { "" }',
     "    $cmdSource = (Get-Command dash-cli).Source",
@@ -122,7 +128,8 @@ function getPowerShellWrapper(withAlias: boolean): string {
     "    }",
     `    $cmdFile = "${cmdFile}"`,
     "    if (Test-Path $cmdFile) {",
-    "        $commands = Get-Content $cmdFile -Raw",
+    // Windows PowerShell 5.1 would otherwise misread names like "Café".
+    "        $commands = Get-Content $cmdFile -Raw -Encoding UTF8",
     "        if ($commands) { Invoke-Expression $commands }",
     "        Remove-Item $cmdFile -Force -ErrorAction SilentlyContinue",
     "    }",
@@ -141,6 +148,10 @@ function detectShell(): Shell {
   const shell = process.env.SHELL || "";
   const psModulePath = process.env.PSModulePath;
 
+  // Windows sets PSModulePath for every program, so check for Git Bash first.
+  if (process.platform === "win32" && process.env.MSYSTEM) {
+    return "bash";
+  }
   if (psModulePath) {
     return "powershell";
   }
@@ -232,14 +243,40 @@ function getPowerShellProfileCandidates(): string[] {
   );
 }
 
+/**
+ * Windows PowerShell 5.1 and PowerShell 7 use different profile folders. Each adds
+ * its own module folders to PSModulePath, which shows which one started us.
+ */
+function getCallingPowerShellFolder(): string | null {
+  const modulePaths = (process.env.PSModulePath ?? "").split(";");
+  if (modulePaths.some((p) => /[\\/]PowerShell[\\/]Modules[\\/]?$/i.test(p))) {
+    return "PowerShell";
+  }
+
+  // The Program Files entry is always set, so look for the user's own folder.
+  const programFiles = (process.env.ProgramFiles ?? "C:\\Program Files").toLowerCase();
+  const isUserFolder = (p: string) =>
+    /[\\/]WindowsPowerShell[\\/]Modules[\\/]?$/i.test(p) && !p.toLowerCase().startsWith(programFiles);
+  return modulePaths.some(isUserFolder) ? "WindowsPowerShell" : null;
+}
+
+function getPowerShellProfilesWithDash(): string[] {
+  return getPowerShellProfileCandidates().filter((profilePath) => {
+    return existsSync(profilePath) && readFileSync(profilePath, "utf-8").includes("# Dash CLI:");
+  });
+}
+
 function getPowerShellProfile(): string {
   if (process.platform !== "win32") {
     return getPowerShellProfileCandidates()[0];
   }
 
-  const existingDashProfile = getPowerShellProfileCandidates().find((profilePath) => {
-    return existsSync(profilePath) && readFileSync(profilePath, "utf-8").includes("# Dash CLI:");
-  });
+  const callingFolder = getCallingPowerShellFolder();
+  if (callingFolder) {
+    return join(getPowerShellDocumentsDirs()[0], callingFolder, "Microsoft.PowerShell_profile.ps1");
+  }
+
+  const existingDashProfile = getPowerShellProfilesWithDash()[0];
   if (existingDashProfile) {
     return existingDashProfile;
   }
@@ -359,7 +396,18 @@ function setupBash(withAlias: boolean): void {
 }
 
 function setupPowerShell(withAlias: boolean): void {
-  const profilePath = getPowerShellProfile();
+  // Also update the other PowerShell version if it was set up before.
+  for (const profilePath of uniquePaths([getPowerShellProfile(), ...getPowerShellProfilesWithDash()])) {
+    writePowerShellProfile(profilePath, withAlias);
+  }
+  if (withAlias) {
+    console.log("  Added 'd' alias for quick access.");
+  }
+  console.log("\n  Reload with: . $PROFILE");
+  console.log("  Or restart PowerShell.");
+}
+
+function writePowerShellProfile(profilePath: string, withAlias: boolean): void {
   let isUpdate = false;
 
   // Ensure directory exists
@@ -387,11 +435,6 @@ function setupPowerShell(withAlias: boolean): void {
   // Append wrapper
   appendFileSync(profilePath, getPowerShellWrapper(withAlias));
   console.log(`✓ ${isUpdate ? "Updated" : "Added to"} ${profilePath}`);
-  if (withAlias) {
-    console.log("  Added 'd' alias for quick access.");
-  }
-  console.log("\n  Reload with: . $PROFILE");
-  console.log("  Or restart PowerShell.");
 }
 
 function uninstallBash(): void {
@@ -423,9 +466,7 @@ function uninstallBash(): void {
 }
 
 function uninstallPowerShell(): void {
-  const profilesWithDash = getPowerShellProfileCandidates().filter((profilePath) => {
-    return existsSync(profilePath) && readFileSync(profilePath, "utf-8").includes("# Dash CLI:");
-  });
+  const profilesWithDash = getPowerShellProfilesWithDash();
 
   if (profilesWithDash.length === 0) {
     console.log("No Dash CLI shell integration found in PowerShell profiles.");
