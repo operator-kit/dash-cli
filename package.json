@@ -21,6 +21,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "docker build -f e2e/Dockerfile -t dash-cli-e2e . && docker run --rm dash-cli-e2e",
+    "test:shells": "docker build -f e2e/shells.Dockerfile -t dash-cli-shells . && docker run --rm dash-cli-shells",
+    "test:docker": "docker build -f e2e/Dockerfile --target build -t dash-cli-unit . && docker run --rm dash-cli-unit sh -c 'npm run typecheck && npm test' && npm run test:e2e && npm run test:shells",
     "prepack": "npm run build"
   },
   "keywords": [
