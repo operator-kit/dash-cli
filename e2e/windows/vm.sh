@@ -2,7 +2,9 @@
 # Local Windows test VM (QEMU/KVM, Windows Server Core evaluation).
 #
 #   vm.sh build   Install Windows once and keep the disk as a clean base.
-#   vm.sh test    Boot a throwaway copy, install the packed tarball, run tests.
+#   vm.sh test [name]
+#                 Boot a throwaway copy, install the packed tarball, run tests.
+#                 With a name, run only the tests that match it.
 #   vm.sh shell   Boot a throwaway copy and open a PowerShell prompt in it.
 #
 # Building accepts Microsoft's evaluation terms for Windows Server 2025:
@@ -121,6 +123,7 @@ boot_copy() {
 }
 
 run_tests() {
+  local filter=${1:+--test-name-pattern=\"$1\"}
   # Windows has no `script` command, so the picker tests use node-pty.
   local pty=$VM_DIR/node-pty-$NODE_PTY_VERSION.tgz
   [ -f "$pty" ] || curl -fsSL -o "$pty" "https://registry.npmjs.org/node-pty/-/node-pty-$NODE_PTY_VERSION.tgz"
@@ -134,12 +137,12 @@ run_tests() {
   vm_scp "$RUN_DIR/package.tgz" "$RUN_DIR/node-pty.tgz" "$REPO/e2e/shells.test.mjs" Administrator@127.0.0.1:C:/e2e/
   vm_ssh "cd /d C:\\e2e && tar -xf node-pty.tgz --strip-components 1 -C node_modules\\node-pty && npm install -g --offline --no-audit --no-fund package.tgz"
   # node-pty keeps Node running on Windows after its terminals close.
-  vm_ssh "cd /d C:\\e2e && set DASH_TEST_DISPOSABLE=1&& node --test --test-force-exit --test-reporter=spec shells.test.mjs"
+  vm_ssh "cd /d C:\\e2e && set DASH_TEST_DISPOSABLE=1&& node --test --test-force-exit --test-reporter=spec $filter shells.test.mjs"
 }
 
 case "${1:-}" in
   build) build ;;
-  test) run_tests ;;
+  test) run_tests "${2:-}" ;;
   shell) boot_copy; ssh -t "${SSH_OPTIONS[@]}" -p "$PORT" Administrator@127.0.0.1 powershell -NoLogo || true ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

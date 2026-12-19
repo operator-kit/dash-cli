@@ -19,7 +19,7 @@ export async function dispatch(argv: string[]): Promise<void> {
   // Find handler
   const handler = commands[command];
   if (!handler) {
-    fmt.error(`Unknown command: ${command}. Run "dash -- help" for usage.`);
+    fmt.error(`Unknown command: ${command}. Run "dash-cli -- help" for usage.`);
   }
 
   await handler(positional, flags, fmt);

@@ -74,7 +74,7 @@ describe("CLI shortcut commands", () => {
     await dispatch([]);
     await dispatch(["help"]);
 
-    expect(logs.join("\n")).toContain("Usage: dash -- <command>");
+    expect(logs.join("\n")).toContain("Usage: dash-cli -- <command>");
     expect(logs.join("\n")).toContain("Commands:");
   });
 
@@ -98,7 +98,7 @@ describe("CLI shortcut commands", () => {
     expect(errors.at(-1)).toContain("Unknown command: unknown");
 
     await expect(dispatch(["add"])).rejects.toThrow("exit");
-    expect(errors.at(-1)).toContain("Usage: dash -- add");
+    expect(errors.at(-1)).toContain("Usage: dash-cli -- add");
 
     await expect(dispatch(["show", "missing"])).rejects.toThrow("exit");
     expect(errors.at(-1)).toContain("Shortcut not found: missing");

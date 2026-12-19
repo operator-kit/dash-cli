@@ -2,8 +2,15 @@ import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, cop
 import { execFileSync } from "node:child_process";
 import { join, dirname, resolve } from "node:path";
 import { homedir } from "node:os";
-import { createInterface, Interface as ReadlineInterface } from "node:readline";
+import {
+  DEFAULT_SHORTCUT,
+  FULL_COMMAND,
+  findExistingCommand,
+  validateCommandName,
+  type ShellProgram,
+} from "./command-name.js";
 import { getCommandFile } from "./history.js";
+import { Prompt, PromptClosedError } from "./prompt.js";
 import { loadSettings, saveSettings } from "./settings.js";
 
 const COMMAND_FILE = getCommandFile();
@@ -35,56 +42,67 @@ function backupFile(filePath: string): string | null {
 }
 
 /**
- * Format path for display (normalized for the current platform)
+ * Resolve a typed path, accepting ~ for the home folder
  */
-function formatPathForDisplay(p: string): string {
-  return resolve(p);
+function resolveTypedPath(typed: string): string {
+  return resolve(typed.replace(/^~(?=$|[\\/])/, homedir()));
 }
 
 /**
- * Prompt user for projects directory with validation loop
+ * Ask for the projects folder until an existing one is given
  */
-async function promptForPath(rl: ReadlineInterface, defaultPath: string): Promise<string> {
-  const question = (prompt: string): Promise<string> => {
-    return new Promise((res) => rl.question(prompt, res));
-  };
-
-  console.log("Enter your projects directory:");
-  console.log(`(Leave empty to use the current folder: ${formatPathForDisplay(defaultPath)})`);
+async function askForProjectsDir(prompt: Prompt, defaultPath: string): Promise<string> {
+  console.log("Where do you keep your projects?");
+  console.log(`(Leave empty to use ${defaultPath})`);
 
   while (true) {
-    const answer = await question("> ");
-    const path = resolve(answer.trim() || defaultPath);
-
-    if (existsSync(path)) {
-      return path;
-    }
-
-    console.log(`Path does not exist: ${path}`);
-    console.log("Please enter a valid directory path:");
+    const path = resolveTypedPath((await prompt.ask()) || defaultPath);
+    if (existsSync(path)) return path;
+    console.log(`That folder doesn't exist: ${path}`);
   }
 }
 
 /**
- * Prompt user for yes/no answer
+ * Ask which command should open Dash, next to the full command. Returns null for none.
  */
-async function promptYesNo(rl: ReadlineInterface, prompt: string, defaultYes = true): Promise<boolean> {
-  const question = (q: string): Promise<string> => new Promise((res) => rl.question(q, res));
-  const hint = defaultYes ? "[Y/n]" : "[y/N]";
+async function askForShortcut(prompt: Prompt, current: string | null, program: ShellProgram): Promise<string | null> {
+  console.log("\nWhat would you like to type to open Dash?");
+  console.log("Choose any name, such as d, dash or p.");
+  console.log(
+    current
+      ? `(Leave empty to use ${current}, or type none to only use ${FULL_COMMAND})`
+      : `(Leave empty to only use ${FULL_COMMAND})`
+  );
 
-  const answer = await question(`${prompt} ${hint} `);
-  const trimmed = answer.trim().toLowerCase();
+  while (true) {
+    const name = (await prompt.ask()) || current || "none";
+    if (name === "none" || name === FULL_COMMAND) return null;
 
-  if (trimmed === "") return defaultYes;
-  return trimmed === "y" || trimmed === "yes";
+    const { valid, error } = validateCommandName(name);
+    if (!valid) {
+      console.log(error);
+      continue;
+    }
+
+    const existing = findExistingCommand(name, program);
+    if (!existing) return name;
+    if (existing.essential) {
+      console.log(`Your shell needs that name (${existing.description}). Choose another one.`);
+      continue;
+    }
+    console.log(`That name is already taken on this computer: ${existing.description}`);
+    console.log("Using it for Dash only changes what happens when you type it. Scripts aren't affected.");
+    if (await prompt.confirm(`Use ${name} anyway?`)) return name;
+    console.log("Choose another name:");
+  }
 }
 
 // Shell wrapper scripts
-function getBashWrapper(withAlias: boolean): string {
+function getBashWrapper(shortcut: string | null): string {
   let wrapper = `
 # Dash CLI: Navigate to projects
-dash() {
-    dash-cli "$@"
+dash-cli() {
+    DASH_CLI_SHELL=1 command dash-cli "$@"
     local cmd_file="${toBashPath(COMMAND_FILE)}"
     if [ -f "$cmd_file" ]; then
         . "$cmd_file"
@@ -92,20 +110,20 @@ dash() {
     fi
 }
 `;
-  if (withAlias) {
-    wrapper += `alias d=dash
+  if (shortcut) {
+    wrapper += `alias ${shortcut}=dash-cli
 `;
   }
   return wrapper;
 }
 
-function getPowerShellWrapper(withAlias: boolean): string {
+function getPowerShellWrapper(shortcut: string | null): string {
   const cmdFile = COMMAND_FILE.replace(/\\/g, "\\\\");
   // Build PowerShell script - use regular string to avoid template literal backtick issues
   const lines = [
     "",
     "# Dash CLI: Navigate to projects",
-    "function dash {",
+    "function dash-cli {",
     // PowerShell drops `--` from a function's arguments, so read them from the
     // typed line instead. Parsing it finds where this command ends, so `;` and `|`
     // aren't included, and works whatever name the function was called by.
@@ -118,13 +136,14 @@ function getPowerShellWrapper(withAlias: boolean): string {
     "        $rawArgs = $dashLine.Substring($dashStart, $dashEnd - $dashStart)",
     "    }",
     '    $exe = if ($IsWindows -or $PSVersionTable.PSVersion -lt "6.0") { ".exe" } else { "" }',
-    "    $cmdSource = (Get-Command dash-cli).Source",
+    "    $cmdSource = (Get-Command dash-cli -CommandType Application, ExternalScript | Select-Object -First 1).Source",
     "    $npmPrefix = Split-Path $cmdSource",
     '    $scriptPath = Join-Path $npmPrefix "node_modules\\dash-cli\\dist\\index.js"',
+    '    $env:DASH_CLI_SHELL = "1"',
     "    if ($rawArgs) {",
     '        Invoke-Expression "node$exe `"$scriptPath`" $rawArgs"',
     "    } else {",
-    "        & dash-cli",
+    "        & $cmdSource",
     "    }",
     `    $cmdFile = "${cmdFile}"`,
     "    if (Test-Path $cmdFile) {",
@@ -136,8 +155,8 @@ function getPowerShellWrapper(withAlias: boolean): string {
     "}",
   ];
   let wrapper = lines.join("\n");
-  if (withAlias) {
-    wrapper += "\nSet-Alias -Name d -Value dash\n";
+  if (shortcut) {
+    wrapper += `\nSet-Alias -Name ${shortcut} -Value dash-cli\n`;
   }
   return wrapper;
 }
@@ -207,7 +226,14 @@ function uniquePaths(paths: string[]): string[] {
   return result;
 }
 
+let windowsDocumentsDir: string | undefined;
+
+// Starting PowerShell is slow, so only ask once.
 function getWindowsDocumentsDir(): string {
+  return (windowsDocumentsDir ??= readWindowsDocumentsDir());
+}
+
+function readWindowsDocumentsDir(): string {
   try {
     const output = execFileSync(
       "powershell.exe",
@@ -235,12 +261,14 @@ function getPowerShellProfileCandidates(): string[] {
     return [join(homedir(), ".config", "powershell", "Microsoft.PowerShell_profile.ps1")];
   }
 
-  return uniquePaths(
-    getPowerShellDocumentsDirs().flatMap((docsDir) => [
-      join(docsDir, "PowerShell", "Microsoft.PowerShell_profile.ps1"),
-      join(docsDir, "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1"),
-    ])
-  );
+  return uniquePaths(getPowerShellDocumentsDirs().flatMap(getProfilesIn));
+}
+
+function getProfilesIn(docsDir: string): string[] {
+  return [
+    join(docsDir, "PowerShell", "Microsoft.PowerShell_profile.ps1"),
+    join(docsDir, "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1"),
+  ];
 }
 
 /**
@@ -314,6 +342,28 @@ function parseShellArg(shellArg: string | undefined, usage: string): Shell {
   return shell;
 }
 
+// Matches the line after the function. Early versions called the function `dash`.
+const SHORTCUT_LINE = /^\s*(?:alias ([\w-]+)=|Set-Alias -Name ([\w-]+) -Value )dash(?:-cli)?\s*$/;
+const OLD_FUNCTION = /^(?:dash\(\)|function dash) \{/m;
+
+/**
+ * Find the shortcut that an earlier setup added. Returns undefined if Dash isn't
+ * set up in any of these files, or null if it was set up without a shortcut.
+ */
+function findCurrentShortcut(configFiles: string[]): string | null | undefined {
+  let current: string | null | undefined;
+  for (const file of configFiles) {
+    const block = existsSync(file) ? readFileSync(file, "utf-8").split("# Dash CLI:")[1] : undefined;
+    if (block === undefined) continue;
+
+    const match = block.split("\n").map((line) => line.match(SHORTCUT_LINE)).find(Boolean);
+    const shortcut = match ? match[1] ?? match[2] : OLD_FUNCTION.test(block) ? "dash" : null;
+    if (shortcut) return shortcut;
+    current = null;
+  }
+  return current;
+}
+
 function removeExistingConfig(content: string): string {
   // Remove existing Dash CLI block (from marker to end of function + optional alias)
   const marker = "# Dash CLI:";
@@ -352,7 +402,7 @@ function removeExistingConfig(content: string): string {
     // Skip alias line right after function
     if (skipNextAlias) {
       skipNextAlias = false;
-      if (line.trim().startsWith("alias d=") || line.trim().startsWith("Set-Alias")) {
+      if (SHORTCUT_LINE.test(line)) {
         continue;
       }
     }
@@ -363,10 +413,9 @@ function removeExistingConfig(content: string): string {
   return result.join("\n");
 }
 
-function setupBash(withAlias: boolean): void {
+function setupBash(shortcut: string | null): void {
   const configFile = getBashConfigFile();
   const bashConfigFile = toBashPath(configFile);
-  const sourceCmd = `source ${bashConfigFile}`;
   let isUpdate = false;
 
   // Backup the file before modifying
@@ -386,28 +435,18 @@ function setupBash(withAlias: boolean): void {
   }
 
   // Append wrapper
-  appendFileSync(configFile, getBashWrapper(withAlias));
+  appendFileSync(configFile, getBashWrapper(shortcut));
   console.log(`✓ ${isUpdate ? "Updated" : "Added to"} ${bashConfigFile}`);
-  if (withAlias) {
-    console.log("  Added 'd' alias for quick access.");
-  }
-  console.log(`\n  Reload with: ${sourceCmd}`);
-  console.log("  Or restart your terminal.");
 }
 
-function setupPowerShell(withAlias: boolean): void {
+function setupPowerShell(shortcut: string | null): void {
   // Also update the other PowerShell version if it was set up before.
   for (const profilePath of uniquePaths([getPowerShellProfile(), ...getPowerShellProfilesWithDash()])) {
-    writePowerShellProfile(profilePath, withAlias);
+    writePowerShellProfile(profilePath, shortcut);
   }
-  if (withAlias) {
-    console.log("  Added 'd' alias for quick access.");
-  }
-  console.log("\n  Reload with: . $PROFILE");
-  console.log("  Or restart PowerShell.");
 }
 
-function writePowerShellProfile(profilePath: string, withAlias: boolean): void {
+function writePowerShellProfile(profilePath: string, shortcut: string | null): void {
   let isUpdate = false;
 
   // Ensure directory exists
@@ -433,7 +472,7 @@ function writePowerShellProfile(profilePath: string, withAlias: boolean): void {
   }
 
   // Append wrapper
-  appendFileSync(profilePath, getPowerShellWrapper(withAlias));
+  appendFileSync(profilePath, getPowerShellWrapper(shortcut));
   console.log(`✓ ${isUpdate ? "Updated" : "Added to"} ${profilePath}`);
 }
 
@@ -489,52 +528,105 @@ function uninstallPowerShell(): void {
   console.log("  Or restart PowerShell.");
 }
 
-export async function runSetup(shellArg?: string, aliasArg?: string): Promise<void> {
+const SETUP_USAGE = `Usage: ${FULL_COMMAND} --setup [bash|powershell] [--shortcut <name> | --no-shortcut]`;
+
+/** undefined means that setup should ask. */
+type ShortcutOption = string | null | undefined;
+
+function parseSetupArgs(args: string[]): { shellArg?: string; shortcut: ShortcutOption } {
+  const fail = (message: string): never => {
+    console.error(message);
+    console.error(SETUP_USAGE);
+    process.exit(1);
+  };
+
+  let shellArg: string | undefined;
+  let shortcut: ShortcutOption;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--alias") {
+      shortcut = DEFAULT_SHORTCUT; // Kept from early versions
+    } else if (arg === "--no-shortcut") {
+      shortcut = null;
+    } else if (arg === "--shortcut") {
+      const name = args[++i] ?? "";
+      const { valid, error } = validateCommandName(name);
+      if (!valid) fail(`Can't use "${name}" as a shortcut. ${error}`);
+      shortcut = name === FULL_COMMAND || name === "none" ? null : name;
+    } else if (arg.startsWith("--") || shellArg) {
+      fail(`Unknown option: ${arg}`);
+    } else {
+      shellArg = arg;
+    }
+  }
+  return { shellArg, shortcut };
+}
+
+function getShellProgram(shell: Shell, configFile: string): ShellProgram {
+  if (shell === "bash") return configFile.endsWith(".zshrc") ? "zsh" : "bash";
+  return /[\\/]WindowsPowerShell[\\/]/.test(configFile) ? "powershell.exe" : "pwsh";
+}
+
+export async function runSetup(args: string[] = []): Promise<void> {
+  const { shellArg, shortcut: shortcutOption } = parseSetupArgs(args);
   console.log("Setting up Dash CLI...\n");
+  const shell = parseShellArg(shellArg, SETUP_USAGE);
 
-  // Check for --alias flag
-  const aliasProvided = shellArg === "--alias" || aliasArg === "--alias";
-  const actualShellArg = shellArg === "--alias" ? undefined : shellArg;
-
-  // Create readline interface for interactive prompts
-  const rl = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-
-  // Prompt for projects directory
-  const projectsDir = await promptForPath(rl, process.cwd());
-
-  // Save settings
+  const configFile = shell === "bash" ? getBashConfigFile() : getPowerShellProfile();
+  const program = getShellProgram(shell, configFile);
+  const configFiles = shell === "bash" ? [configFile] : [configFile, ...getPowerShellProfilesWithDash()];
+  const current = findCurrentShortcut(configFiles);
   const settings = loadSettings();
-  settings.projectsDir = projectsDir;
-  saveSettings(settings);
-  console.log(`\n✓ Projects directory set to: ${formatPathForDisplay(projectsDir)}\n`);
 
-  // Prompt for alias if not already specified via flag
-  let withAlias = aliasProvided;
-  if (!aliasProvided) {
-    withAlias = await promptYesNo(rl, "Add 'd' as a shortcut alias?");
+  // Ask everything first, so that stopping halfway changes nothing.
+  let shortcut: string | null;
+  const prompt = new Prompt();
+  try {
     console.log();
+    settings.projectsDir = await askForProjectsDir(prompt, settings.projectsDir || process.cwd());
+    shortcut = shortcutOption === undefined
+      ? await askForShortcut(prompt, current === undefined ? DEFAULT_SHORTCUT : current, program)
+      : shortcutOption;
+  } catch (error) {
+    if (!(error instanceof PromptClosedError)) throw error;
+    console.error("\nSetup stopped before the last question. Nothing was changed.");
+    process.exit(1);
+  } finally {
+    prompt.close();
   }
 
-  rl.close();
-
-  const shell = parseShellArg(actualShellArg, "Usage: dash-cli --setup [bash|powershell] [--alias]");
-
+  console.log();
+  saveSettings(settings);
+  console.log(`✓ Projects folder: ${settings.projectsDir}`);
   if (shell === "bash") {
-    setupBash(withAlias);
+    setupBash(shortcut);
   } else {
-    setupPowerShell(withAlias);
+    setupPowerShell(shortcut);
   }
 
-  console.log("\nDone! You can now use 'dash' to navigate to your projects.");
-  if (withAlias) {
-    console.log("You can also use 'd' as a shortcut.");
-  }
-  console.log("\nImportant: To remove the shell function and aliases later, run:");
-  console.log("  dash-cli --uninstall [bash|powershell]");
-  console.log("Run that before uninstalling the npm package so Dash can clean up your shell profile.");
+  const command = shortcut ?? FULL_COMMAND;
+  const reload = shell === "bash" ? `source ${toBashPath(configFile)}` : ". $PROFILE";
+  console.log(`\nDone! Open a new terminal and type ${command} to open Dash.`);
+  console.log(`To use it in this terminal, run: ${reload}`);
+  if (shortcut) console.log(`The full command, ${FULL_COMMAND}, does the same.`);
+  console.log(`\nRun ${FULL_COMMAND} --setup again to change these choices.`);
+  console.log(`Before removing the npm package, run ${FULL_COMMAND} --uninstall to clean up your shell profile.`);
+}
+
+/**
+ * Explain why choosing a project had no effect, if Dash ran without its shell
+ * function. Earlier versions of the function work but don't announce themselves.
+ */
+export function explainMissingShellFunction(): void {
+  if (process.env.DASH_CLI_SHELL) return;
+
+  const hasOldFunction = (file: string) => existsSync(file) && OLD_FUNCTION.test(readFileSync(file, "utf-8"));
+  // Try the usual places first, because finding a moved Documents folder is slow.
+  if ([getBashConfigFile(), ...getProfilesIn(join(homedir(), "Documents"))].some(hasOldFunction)) return;
+  if (getPowerShellProfileCandidates().some(hasOldFunction)) return;
+
+  console.error("Dash can't change folders in this terminal yet.");
+  console.error(`Open a new terminal and try again. If that doesn't help, run: ${FULL_COMMAND} --setup`);
 }
 
 export async function runUninstall(shellArg?: string): Promise<void> {

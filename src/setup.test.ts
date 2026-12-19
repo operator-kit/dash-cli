@@ -33,6 +33,7 @@ Set-Alias -Name d -Value dash
 
 let home: string;
 let answers: string[];
+let taken: Record<string, { description: string; essential: boolean }>;
 const close = vi.fn();
 
 async function importSetup() {
@@ -41,13 +42,24 @@ async function importSetup() {
     ...(await importOriginal<typeof import("node:os")>()),
     homedir: () => home,
   }));
-  vi.doMock("node:readline", () => ({
-    createInterface: () => ({
-      question: (_prompt: string, callback: (answer: string) => void) => {
-        callback(answers.shift() ?? "");
-      },
-      close,
-    }),
+  vi.doMock("./prompt.js", async (importOriginal) => {
+    const { PromptClosedError } = await importOriginal<typeof import("./prompt.js")>();
+    class Prompt {
+      close = close;
+      async ask() {
+        const answer = answers.shift();
+        if (answer === undefined) throw new PromptClosedError();
+        return answer;
+      }
+      async confirm() {
+        return (await this.ask()) === "y";
+      }
+    }
+    return { Prompt, PromptClosedError };
+  });
+  vi.doMock("./command-name.js", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./command-name.js")>()),
+    findExistingCommand: (name: string) => taken[name] ?? null,
   }));
   return import("./setup.js");
 }
@@ -55,6 +67,7 @@ async function importSetup() {
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "dash-setup-"));
   answers = [];
+  taken = {};
   close.mockClear();
   process.env.DASH_CLI_DOCUMENTS_DIR = join(home, "Documents");
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -64,7 +77,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.doUnmock("node:os");
-  vi.doUnmock("node:readline");
+  vi.doUnmock("./prompt.js");
+  vi.doUnmock("./command-name.js");
   vi.resetModules();
   delete process.env.DASH_CLI_DOCUMENTS_DIR;
   rmSync(home, { recursive: true, force: true });
@@ -78,11 +92,11 @@ describe("setup", () => {
     answers = [projectsDir];
     const { runSetup, runUninstall } = await importSetup();
 
-    await runSetup("bash", "--alias");
+    await runSetup(["bash", "--alias"]);
 
     const bashrc = join(home, ".bashrc");
     expect(readFileSync(bashrc, "utf-8")).toContain("dash-cli");
-    expect(readFileSync(bashrc, "utf-8")).toContain("alias d=dash");
+    expect(readFileSync(bashrc, "utf-8")).toContain("alias d=dash-cli\n");
     expect(JSON.parse(readFileSync(join(home, ".dash-cli", "settings.json"), "utf-8"))).toMatchObject({
       projectsDir,
     });
@@ -98,17 +112,17 @@ describe("setup", () => {
     const projectsDir = join(home, "projects");
     const { mkdirSync } = await import("node:fs");
     mkdirSync(projectsDir);
-    answers = [projectsDir, "n"];
+    answers = [projectsDir, "none"];
     const { runSetup, runUninstall } = await importSetup();
 
-    await runSetup("powershell");
+    await runSetup(["powershell"]);
 
     const profilePath = process.platform === "win32"
       ? join(home, "Documents", "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1")
       : join(home, ".config", "powershell", "Microsoft.PowerShell_profile.ps1");
     const profile = readFileSync(profilePath, "utf-8");
-    expect(profile).toContain("function dash");
-    expect(profile).not.toContain("Set-Alias -Name d -Value dash");
+    expect(profile).toContain("function dash-cli");
+    expect(profile).not.toContain("Set-Alias");
 
     await runUninstall("powershell");
 
@@ -128,7 +142,7 @@ describe("setup", () => {
     answers = [projectsDir];
     const { runSetup } = await importSetup();
 
-    await runSetup("powershell", "--alias");
+    await runSetup(["powershell", "--alias"]);
 
     const profile = readFileSync(profilePath, "utf-8");
     expect(profile.split("# Dash CLI:")).toHaveLength(2);
@@ -136,6 +150,77 @@ describe("setup", () => {
     expect(profile).not.toContain("(d|dash)");
     expect(profile).toMatch(/^\$before = 1\n/);
     expect(profile).toContain("$after = 1\n");
+  });
+
+  describe("shortcut question", () => {
+    let bashrc: string;
+    const shortcutIn = (file: string) => readFileSync(file, "utf-8").match(/^alias (\S+)=dash-cli$/m)?.[1];
+
+    async function setup(...replies: string[]) {
+      const { mkdirSync } = await import("node:fs");
+      mkdirSync(join(home, "projects"), { recursive: true });
+      answers = ["~/projects", ...replies];
+      const { runSetup } = await importSetup();
+      await runSetup(["bash"]);
+    }
+
+    beforeEach(() => {
+      bashrc = join(home, ".bashrc");
+    });
+
+    it.each([["", "d"], ["p", "p"], ["something", "something"], ["none", undefined], ["dash-cli", undefined]])(
+      "turns %j into %s",
+      async (reply, expected) => {
+        await setup(reply);
+        expect(shortcutIn(bashrc)).toBe(expected);
+      }
+    );
+
+    it("asks again for names that can't work", async () => {
+      taken = { cd: { description: "cd is a shell builtin", essential: true } };
+      await setup("two words", "$(id)", "if", "cd", "ok");
+      expect(shortcutIn(bashrc)).toBe("ok");
+    });
+
+    it("asks before using a name that's taken", async () => {
+      taken = { d: { description: "d is a shell function", essential: false } };
+      await setup("d", "n", "go");
+      expect(shortcutIn(bashrc)).toBe("go");
+      await setup("d", "y");
+      expect(shortcutIn(bashrc)).toBe("d");
+    });
+
+    it("keeps the current choice when setup runs again", async () => {
+      await setup("something");
+      await setup("");
+      expect(shortcutIn(bashrc)).toBe("something");
+      await setup("none");
+      await setup("");
+      expect(shortcutIn(bashrc)).toBeUndefined();
+    });
+
+    it.each([["alias d=dash\n", "d"], ["", "dash"]])("keeps what an early version set up (%j)", async (alias, expected) => {
+      const { writeFileSync } = await import("node:fs");
+      writeFileSync(bashrc, `A=1\n\n# Dash CLI: Navigate to projects\ndash() {\n    dash-cli "$@"\n}\n${alias}B=2\n`);
+      await setup("");
+      const content = readFileSync(bashrc, "utf-8");
+      expect(shortcutIn(bashrc)).toBe(expected);
+      expect(content).not.toContain("dash() {");
+      expect(content).toMatch(/^A=1\n\nB=2\n/);
+    });
+
+    it("changes nothing if it's stopped halfway", async () => {
+      const { writeFileSync } = await import("node:fs");
+      writeFileSync(bashrc, "A=1\n");
+      vi.spyOn(process, "exit").mockImplementation((() => {
+        throw new Error("exit");
+      }) as never);
+
+      await expect(setup()).rejects.toThrow("exit");
+
+      expect(readFileSync(bashrc, "utf-8")).toBe("A=1\n");
+      expect(existsSync(join(home, ".dash-cli", "settings.json"))).toBe(false);
+    });
   });
 
   it("rejects unknown shells", async () => {

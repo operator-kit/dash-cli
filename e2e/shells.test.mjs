@@ -26,6 +26,7 @@ const bash = {
   pwdTo: (file) => `pwd > "${file}"`,
   pipe: (text, command) => `echo '${text}' | ${command}`,
   passThrough: "cat",
+  define: (name) => `alias ${name}=ls`,
   original: "# my own settings\nMINE=1\n",
   unsafeFolder: "zz$(touch pwned)",
 };
@@ -40,6 +41,7 @@ const powershell = {
   pwdTo: (file) => `(Get-Location).Path | Set-Content -Encoding UTF8 "${file}"`,
   pipe: (text, command) => `'${text}' | ${command}`,
   passThrough: "Out-String",
+  define: (name) => `function ${name} { Get-ChildItem }`,
   original: "# my own settings\n$MINE = 1\n",
   unsafeFolder: "zz$(ni pwned)",
 };
@@ -58,6 +60,8 @@ const SHELLS = WINDOWS
       },
       "Git Bash": {
         ...bash,
+        // What Git Bash sets for the programs it starts.
+        env: { MSYSTEM: "MINGW64", PATH: `C:\\Program Files\\Git\\usr\\bin;${process.env.PATH}` },
         argv: (script) => ["C:\\Program Files\\Git\\bin\\bash.exe", "--login", "-ic", script],
         pwdTo: (file) => `cygpath -w "$(pwd)" > "${file.replace(/\\/g, "/")}"`,
       },
@@ -106,7 +110,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
     const cli = (args, input) =>
       spawnSync(process.execPath, [CLI, ...args], { env, input, encoding: "utf8", cwd: home });
     const setup = () => {
-      const result = cli(["--setup", shell.setupArg, "--alias"], `${projects}\n`);
+      const result = cli(["--setup", shell.setupArg, "--shortcut", "d"], `${projects}\n`);
       assert.equal(result.status, 0, result.stderr);
     };
     // Runs lines in a shell that has loaded the profile, as a terminal would.
@@ -189,7 +193,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
 
       // Windows sets PSModulePath for every program, so Git Bash can look like PowerShell.
       it("is found when setup isn't told which shell to use", () => {
-        const { stdout, stderr } = run(shell.pipe(projects, "dash-cli --setup --alias"));
+        const { stdout, stderr } = run(shell.pipe(projects, "dash-cli --setup --shortcut d"));
         assert.equal(block(), 1, stdout + stderr);
       });
 
@@ -200,7 +204,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
           clean();
           mkdirSync(projects, { recursive: true });
           for (const folder of folders) mkdirSync(join(home, "Documents", folder), { recursive: true });
-          run(shell.pipe(projects, "dash-cli --setup --alias"));
+          run(shell.pipe(projects, "dash-cli --setup --shortcut d"));
           assert.ok(existsSync(profile) && block() === 1, `folders: ${folders.join(", ") || "none"}`);
         }
       });
@@ -210,8 +214,9 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         const folder = name.includes("5.1") ? "PowerShell" : "WindowsPowerShell";
         const other = join(home, "Documents", folder, "Microsoft.PowerShell_profile.ps1");
         mkdirSync(dirname(other), { recursive: true });
-        writeFileSync(other, readFileSync(profile, "utf8").replace("function dash", "# old\nfunction dash"));
-        run(shell.pipe(projects, "dash-cli --setup --alias"));
+        writeFileSync(other, readFileSync(profile, "utf8").replace("function dash-cli", "# old\nfunction dash-cli"));
+        // The .cmd avoids the function, which doesn't pass piped input on.
+        run(shell.pipe(projects, "dash-cli.cmd --setup --shortcut d"));
         assert.equal(block(), 1);
         assert.equal(readFileSync(other, "utf8"), readFileSync(profile, "utf8"));
       });
@@ -226,7 +231,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
     describe("commands", () => {
       beforeEach(setup);
 
-      for (const command of ["dash", "d"]) {
+      for (const command of ["dash-cli", "d"]) {
         it(`${command} <trigger> changes the shell's directory`, () => {
           cli(["--", "add", "al", `cd "${join(projects, "alpha")}"`]);
           run(`${command} al`, shell.pwdTo(out));
@@ -281,6 +286,83 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         cli(["--", "add", "say", "echo hi"]);
         run("d say");
         assert.equal(existsSync(join(home, ".dash-cli", "last-command")), false);
+      });
+    });
+
+    describe("choosing a shortcut", () => {
+      const answer = (...replies) => cli(["--setup", shell.setupArg], `${[projects, ...replies].join("\n")}\n`);
+      const opensWith = (command) => {
+        cli(["--", "add", "al", `cd "${join(projects, "alpha")}"`]);
+        rmSync(out, { force: true });
+        run(`${command} al`, shell.pwdTo(out));
+        return finalDir() === join(projects, "alpha");
+      };
+
+      // "dash" is a real program on many systems, so setup may ask to confirm.
+      for (const [name, ...confirm] of [["p"], ["something"], ["my-dash2"], ["dash", "y"]]) {
+        it(`can be ${name}`, () => {
+          const result = answer(name, ...confirm);
+          assert.equal(result.status, 0, result.stdout + result.stderr);
+          assert.ok(opensWith(name));
+          assert.ok(opensWith("dash-cli"));
+        });
+      }
+
+      it("can be left out", () => {
+        assert.equal(answer("none").status, 0);
+        assert.ok(opensWith("dash-cli"));
+        assert.ok(!opensWith("d"));
+      });
+
+      it("notices names the user's own profile defines", () => {
+        writeFileSync(profile, `${shell.original}${shell.define("mine")}\n`);
+        const { stdout } = answer("mine", "n", "p");
+        assert.match(stdout, /already taken/);
+        assert.ok(opensWith("p"));
+      });
+
+      it("refuses names the shell needs", () => {
+        const { stdout } = answer("if", "cd", "p");
+        assert.match(stdout, /special meaning/);
+        assert.match(stdout, /Your shell needs that name/);
+        assert.ok(opensWith("p"));
+      });
+
+      it("doesn't mistake the current shortcut for someone else's", () => {
+        answer("something");
+        assert.doesNotMatch(answer("something").stdout, /already taken/);
+        assert.equal(block(), 1);
+        assert.ok(opensWith("something"));
+      });
+
+      it("is asked for on first run, and works in the next terminal", async () => {
+        await runTui(["dash-cli"], [
+          { see: "Where do you keep your projects?", press: `${projects}\r` },
+          { see: "What would you like to type", press: "jump\r" },
+        ]);
+        await runTui(["jump", shell.pwdTo(out)], [
+          { see: "with space", press: "b" },
+          { see: "> beta", press: "\r" },
+        ]);
+        assert.equal(finalDir(), join(projects, "beta"));
+      });
+
+      it("can be changed from a shell that has Dash loaded", async () => {
+        answer("p");
+        await runTui(["p --setup"], [
+          { see: "Where do you keep your projects?", press: "\r" },
+          { see: "What would you like to type", press: "jump\r" },
+        ]);
+        assert.equal(block(), 1);
+        assert.ok(opensWith("jump"));
+        assert.ok(!opensWith("p"));
+      });
+
+      it("explains why nothing happened before the shell is reloaded", () => {
+        answer("p");
+        cli(["--", "add", "al", `cd "${join(projects, "alpha")}"`]);
+        assert.match(cli(["al"]).stderr, /Open a new terminal/);
+        assert.doesNotMatch(run("p al").stderr, /Open a new terminal/);
       });
     });
 

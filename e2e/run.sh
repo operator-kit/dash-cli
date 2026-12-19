@@ -53,13 +53,13 @@ output() {
 assert_contains() {
   haystack=$1
   needle=$2
-  echo "$haystack" | grep -F "$needle" >/dev/null || fail "expected output to contain: $needle"
+  echo "$haystack" | grep -F -e "$needle" >/dev/null || fail "expected output to contain: $needle"
 }
 
 assert_not_contains_file() {
   file=$1
   needle=$2
-  if [ -f "$file" ] && grep -F "$needle" "$file" >/dev/null; then
+  if [ -f "$file" ] && grep -F -e "$needle" "$file" >/dev/null; then
     fail "expected $file not to contain: $needle"
   fi
 }
@@ -68,7 +68,7 @@ assert_file_contains() {
   file=$1
   needle=$2
   [ -f "$file" ] || fail "expected file to exist: $file"
-  grep -F "$needle" "$file" >/dev/null || fail "expected $file to contain: $needle"
+  grep -F -e "$needle" "$file" >/dev/null || fail "expected $file to contain: $needle"
 }
 
 assert_file_equals() {
@@ -112,7 +112,7 @@ if (!Function("data", `return (${process.argv[2]});`)(data)) {
 }
 
 run_ok dash-cli -- help
-assert_contains "$(output)" "Usage: dash -- <command>"
+assert_contains "$(output)" "Usage: dash-cli -- <command>"
 
 run_ok dash-cli --
 assert_contains "$(output)" "Commands:"
@@ -151,7 +151,7 @@ run_fail dash-cli -- unknown
 assert_contains "$(output)" "Unknown command: unknown"
 
 run_fail dash-cli -- add
-assert_contains "$(output)" "Usage: dash -- add"
+assert_contains "$(output)" "Usage: dash-cli -- add"
 
 run_fail dash-cli -- add "bad trigger" "echo bad"
 assert_contains "$(output)" "Trigger cannot contain spaces"
@@ -195,7 +195,7 @@ pass "remove command"
 
 printf "%s\n" "$PROJECTS_DIR" | dash-cli --setup bash --alias >"$LAST_OUTPUT_FILE" 2>&1
 assert_file_contains "$HOME_DIR/.bashrc" "dash-cli"
-assert_file_contains "$HOME_DIR/.bashrc" "alias d=dash"
+assert_file_contains "$HOME_DIR/.bashrc" "alias d=dash-cli"
 assert_json_file "$CONFIG_DIR/settings.json" 'data.projectsDir === "/tmp/dash-projects"'
 
 run_ok dash-cli --uninstall bash
@@ -205,8 +205,8 @@ pass "bash setup and uninstall"
 
 printf "%s\n" "$PROJECTS_DIR" | dash-cli --setup powershell --alias >"$LAST_OUTPUT_FILE" 2>&1
 PS_PROFILE="$HOME_DIR/.config/powershell/Microsoft.PowerShell_profile.ps1"
-assert_file_contains "$PS_PROFILE" "function dash"
-assert_file_contains "$PS_PROFILE" "Set-Alias -Name d -Value dash"
+assert_file_contains "$PS_PROFILE" "function dash-cli"
+assert_file_contains "$PS_PROFILE" "Set-Alias -Name d -Value dash-cli"
 
 run_ok dash-cli --uninstall powershell
 assert_not_contains_file "$PS_PROFILE" "# Dash CLI:"
@@ -214,6 +214,16 @@ pass "powershell profile setup and uninstall"
 
 run_fail dash-cli --uninstall fish
 assert_contains "$(output)" "Unknown shell: fish"
+run_fail dash-cli --setup fish
+assert_contains "$(output)" "Unknown shell: fish"
+run_fail dash-cli --setup bash --shortcut "a;b"
+assert_contains "$(output)" "Can't use"
 pass "setup argument errors"
+
+run_ok dash-cli --version
+node -e 'process.exit(/^\d+\.\d+\.\d+/.test(process.argv[1]) ? 0 : 1)' "$(output)" || fail "expected a version number"
+run_ok dash-cli --help
+assert_contains "$(output)" "--setup"
+pass "version and help"
 
 echo "All Docker e2e checks passed."

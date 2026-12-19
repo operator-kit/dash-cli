@@ -15,11 +15,11 @@ import {
 // ============================================================================
 
 /**
- * dash -- add <trigger> <cmd...> [--name "Name"] [--case-sensitive]
+ * dash-cli -- add <trigger> <cmd...> [--name "Name"] [--case-sensitive]
  */
 const handleAdd: CommandHandler = async (args, flags, fmt: OutputFormatter) => {
   if (args.length < 2) {
-    fmt.error("Usage: dash -- add <trigger> <command...> [--name \"Name\"] [--case-sensitive]");
+    fmt.error("Usage: dash-cli -- add <trigger> <command...> [--name \"Name\"] [--case-sensitive]");
   }
 
   const trigger = args[0];
@@ -59,7 +59,7 @@ const handleAdd: CommandHandler = async (args, flags, fmt: OutputFormatter) => {
 };
 
 /**
- * dash -- list [--json]
+ * dash-cli -- list [--json]
  */
 const handleList: CommandHandler = async (_args, flags, fmt: OutputFormatter) => {
   const shortcuts = getShortcuts();
@@ -79,11 +79,11 @@ const handleList: CommandHandler = async (_args, flags, fmt: OutputFormatter) =>
 };
 
 /**
- * dash -- show <trigger> [--json]
+ * dash-cli -- show <trigger> [--json]
  */
 const handleShow: CommandHandler = async (args, flags, fmt: OutputFormatter) => {
   if (args.length < 1) {
-    fmt.error("Usage: dash -- show <trigger>");
+    fmt.error("Usage: dash-cli -- show <trigger>");
   }
 
   const trigger = args[0];
@@ -109,11 +109,11 @@ const handleShow: CommandHandler = async (args, flags, fmt: OutputFormatter) => 
 };
 
 /**
- * dash -- edit <trigger> [--name] [--trigger] [--command] [--case-sensitive] [--json]
+ * dash-cli -- edit <trigger> [--name] [--trigger] [--command] [--case-sensitive] [--json]
  */
 const handleEdit: CommandHandler = async (args, flags, fmt: OutputFormatter) => {
   if (args.length < 1) {
-    fmt.error("Usage: dash -- edit <trigger> [--name \"Name\"] [--trigger new] [--command \"cmd1\" --command \"cmd2\"] [--case-sensitive]");
+    fmt.error("Usage: dash-cli -- edit <trigger> [--name \"Name\"] [--trigger new] [--command \"cmd1\" --command \"cmd2\"] [--case-sensitive]");
   }
 
   const trigger = args[0];
@@ -182,11 +182,11 @@ const handleEdit: CommandHandler = async (args, flags, fmt: OutputFormatter) => 
 };
 
 /**
- * dash -- rm <trigger> [--json]
+ * dash-cli -- rm <trigger> [--json]
  */
 const handleRm: CommandHandler = async (args, flags, fmt: OutputFormatter) => {
   if (args.length < 1) {
-    fmt.error("Usage: dash -- rm <trigger>");
+    fmt.error("Usage: dash-cli -- rm <trigger>");
   }
 
   const trigger = args[0];
@@ -222,7 +222,7 @@ export const commands: Record<string, CommandHandler> = {
 };
 
 export function showHelp(fmt: OutputFormatter): void {
-  console.log(`Usage: dash -- <command> [args] [flags]
+  console.log(`Usage: dash-cli -- <command> [args] [flags]
 
 Commands:
   add <trigger> <cmd...>  Add shortcut (--name, --case-sensitive)
@@ -238,10 +238,10 @@ Flags:
   --command "cmd"         Set command(s)
 
 Examples:
-  dash -- add proj "cd /projects/myproj" "code ."
-  dash -- add proj "cd /foo" --name "My Project"
-  dash -- list --json
-  dash -- show proj
-  dash -- edit proj --name "New Name" --case-sensitive
-  dash -- rm proj`);
+  dash-cli -- add proj "cd /projects/myproj" "code ."
+  dash-cli -- add proj "cd /foo" --name "My Project"
+  dash-cli -- list --json
+  dash-cli -- show proj
+  dash-cli -- edit proj --name "New Name" --case-sensitive
+  dash-cli -- rm proj`);
 }

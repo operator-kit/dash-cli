@@ -18,10 +18,17 @@ A speedy little shortcut manager for your terminal.
 
 ```bash
 npm install -g .
-dash-cli --setup
-# Restart terminal, then:
-dash
+dash-cli
 ```
+
+The first run asks where your projects are and what you'd like to type to open
+Dash. The default is `d`, but you can choose any name. Then open a new terminal:
+
+```bash
+d
+```
+
+The examples below use `d`. The full command, `dash-cli`, always works too.
 
 ## Shortcuts
 
@@ -30,9 +37,9 @@ dash
 Jump directly to a shortcut by its trigger:
 
 ```bash
-dash myproj     # Run shortcut with trigger "myproj"
-dash 1          # Run shortcut with trigger "1"
-d work          # Same thing, using the 'd' alias
+d myproj          # Run shortcut with trigger "myproj"
+d 1               # Run shortcut with trigger "1"
+dash-cli work     # Same thing, using the full command
 ```
 
 ### Chaining Shortcuts
@@ -40,9 +47,9 @@ d work          # Same thing, using the 'd' alias
 Chain multiple shortcuts together - commands run in sequence:
 
 ```bash
-dash 1 claude       # cd to project, then run claude
-dash work code      # cd to work project, then open VS Code
-dash proj test run  # Chain three shortcuts together
+d 1 claude       # cd to project, then run claude
+d work code      # cd to work project, then open VS Code
+d proj test run  # Chain three shortcuts together
 ```
 
 If any trigger in the chain doesn't exist, you'll get an error.
@@ -133,19 +140,29 @@ npm link
 ```
 
 ### Shell Setup
+
+Setup runs the first time you start Dash. Run it again to change your projects
+folder or shortcut:
+
 ```bash
-dash-cli --setup                    # Auto-detect shell
-dash-cli --setup bash               # Git Bash
+dash-cli --setup                    # Detect your shell and ask
+dash-cli --setup bash               # Bash, Zsh or Git Bash
 dash-cli --setup powershell         # PowerShell
-dash-cli --setup --alias            # Add 'd' shortcut
-dash-cli --setup bash --alias       # Bash with 'd' shortcut
+dash-cli --setup --shortcut p       # Use 'p' without asking
+dash-cli --setup --no-shortcut      # Only use 'dash-cli'
 ```
 
-To remove the `dash` function and optional `d` alias later, run the uninstall command before removing the npm package:
+Setup adds a small function to your shell profile, because a program can't change
+its terminal's folder by itself. It makes a backup of the profile first. If the
+shortcut you choose is already taken by another command, setup asks before using
+it.
+
+To remove Dash from your shell profile, run the uninstall command before removing
+the npm package:
 
 ```bash
-dash-cli --uninstall                # Auto-detect shell
-dash-cli --uninstall bash           # Git Bash
+dash-cli --uninstall                # Detect your shell
+dash-cli --uninstall bash           # Bash, Zsh or Git Bash
 dash-cli --uninstall powershell     # PowerShell
 npm uninstall -g dash-cli
 ```
@@ -153,18 +170,21 @@ npm uninstall -g dash-cli
 ## CLI Options
 
 ```bash
-dash-cli --setup [shell] [--alias]  # Configure shell integration
-dash-cli --uninstall [shell]        # Remove shell integration
+dash-cli --setup [shell]             # Choose your projects folder and shortcut
+dash-cli --uninstall [shell]         # Remove shell integration
 dash-cli --debug                     # Enable debug logging
-dash proj                            # Run shortcut "proj"
-dash 1 claude                        # Chain shortcuts together
+d proj                               # Run shortcut "proj"
+d 1 claude                           # Chain shortcuts together
 ```
 
 | Flag | Description |
 |------|-------------|
 | `--setup` | Configure shell integration (bash/powershell) |
 | `--uninstall` | Remove shell integration from your profile |
-| `--alias` | Add 'd' shortcut during setup |
+| `--shortcut <name>` | Set the shortcut during setup without asking |
+| `--no-shortcut` | Set up without a shortcut |
+| `--version` | Show the version |
+| `--help` | Show usage |
 | `--debug` | Enable debug logging to `~/.dash-cli/debug.log` |
 | `[triggers...]` | Run one or more shortcuts by trigger |
 
@@ -342,7 +362,7 @@ Commands exit with code 1 on errors:
 ```bash
 # Missing arguments
 dash-cli -- add
-# Error: Usage: dash -- add <trigger> <command...> [--name "Name"] [--case-sensitive]
+# Error: Usage: dash-cli -- add <trigger> <command...> [--name "Name"] [--case-sensitive]
 
 # Trigger collision
 dash-cli -- add existingTrigger "cmd"

@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "tsup";
+
+const { version } = JSON.parse(readFileSync("package.json", "utf-8"));
 
 export default defineConfig({
   entry: ["src/index.tsx"],
@@ -11,6 +14,7 @@ export default defineConfig({
   // Use React's production build whatever NODE_ENV the user's shell has.
   define: {
     "process.env.NODE_ENV": '"production"',
+    "process.env.DASH_CLI_VERSION": JSON.stringify(version),
   },
   esbuildOptions(options) {
     options.minifySyntax = true;  // Drop the dead branches created by `define`
