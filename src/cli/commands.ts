@@ -17,7 +17,7 @@ import {
 /**
  * dash -- add <trigger> <cmd...> [--name "Name"] [--case-sensitive]
  */
-const handleAdd: CommandHandler = async (args, flags, fmt) => {
+const handleAdd: CommandHandler = async (args, flags, fmt: OutputFormatter) => {
   if (args.length < 2) {
     fmt.error("Usage: dash -- add <trigger> <command...> [--name \"Name\"] [--case-sensitive]");
   }
@@ -61,7 +61,7 @@ const handleAdd: CommandHandler = async (args, flags, fmt) => {
 /**
  * dash -- list [--json]
  */
-const handleList: CommandHandler = async (_args, flags, fmt) => {
+const handleList: CommandHandler = async (_args, flags, fmt: OutputFormatter) => {
   const shortcuts = getShortcuts();
 
   if (flags.json) {
@@ -81,7 +81,7 @@ const handleList: CommandHandler = async (_args, flags, fmt) => {
 /**
  * dash -- show <trigger> [--json]
  */
-const handleShow: CommandHandler = async (args, flags, fmt) => {
+const handleShow: CommandHandler = async (args, flags, fmt: OutputFormatter) => {
   if (args.length < 1) {
     fmt.error("Usage: dash -- show <trigger>");
   }
@@ -111,7 +111,7 @@ const handleShow: CommandHandler = async (args, flags, fmt) => {
 /**
  * dash -- edit <trigger> [--name] [--trigger] [--command] [--case-sensitive] [--json]
  */
-const handleEdit: CommandHandler = async (args, flags, fmt) => {
+const handleEdit: CommandHandler = async (args, flags, fmt: OutputFormatter) => {
   if (args.length < 1) {
     fmt.error("Usage: dash -- edit <trigger> [--name \"Name\"] [--trigger new] [--command \"cmd1\" --command \"cmd2\"] [--case-sensitive]");
   }
@@ -184,7 +184,7 @@ const handleEdit: CommandHandler = async (args, flags, fmt) => {
 /**
  * dash -- rm <trigger> [--json]
  */
-const handleRm: CommandHandler = async (args, flags, fmt) => {
+const handleRm: CommandHandler = async (args, flags, fmt: OutputFormatter) => {
   if (args.length < 1) {
     fmt.error("Usage: dash -- rm <trigger>");
   }
