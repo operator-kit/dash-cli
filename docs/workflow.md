@@ -193,8 +193,8 @@ Publishing a GitHub release publishes the package to npm, through
 `.github/workflows/npm-publish.yml`.
 
 1. Open a release pull request from `develop` to `main`. Set the version with
-   `npm version <version> --no-git-tag-version`, rebuild `dist`, and include
-   release notes.
+   `npm version <version> --no-git-tag-version`, and include release
+   notes.
 2. Wait for CI to pass, then merge with a merge commit.
 3. Create a GitHub release from `main` with the tag `v<version>`, such as `v1.0.1`.
 

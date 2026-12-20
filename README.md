@@ -399,6 +399,7 @@ npm ci
 npm run dev          # Rebuild on every change
 npm test             # Unit tests
 npm run test:docker  # All Linux tests, without touching your own Dash setup
+npm run build        # Build once
 npm link             # Use your build as dashcli
 ```
 
