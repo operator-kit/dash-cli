@@ -126,6 +126,23 @@ describe("setup", () => {
     expect(existsSync(`${bashrc}.bkp`)).toBe(true);
   });
 
+  it.each([
+    ["PowerShell", [String.raw`C:\Users\me\Documents\PowerShell\Modules`, String.raw`C:\Program Files\PowerShell\Modules`]],
+    ["PowerShell", [String.raw`D:\custom`, String.raw`C:\Program Files\PowerShell\Modules`]],
+    ["PowerShell", [String.raw`C:\Users\me\Documents\PowerShell\Modules`, String.raw`C:\Users\me\Documents\WindowsPowerShell\Modules`]],
+    ["WindowsPowerShell", [String.raw`C:\Users\me\OneDrive\Documents\WindowsPowerShell\Modules`]],
+    [null, []],
+  ])("recognises %s by its module folders (%j)", async (expected, added) => {
+    const { getCallingPowerShellFolder } = await importSetup();
+    const onEveryComputer = [
+      String.raw`C:\Program Files\WindowsPowerShell\Modules`,
+      String.raw`C:\Windows\system32\WindowsPowerShell\v1.0\Modules`,
+      "C:\\Program Files\\Microsoft SQL Server\\130\\Tools\\PowerShell\\Modules\\",
+    ];
+    const modulePath = [...added, ...onEveryComputer].join(";");
+    expect(getCallingPowerShellFolder(modulePath, String.raw`C:\Program Files`)).toBe(expected);
+  });
+
   it("sets up and uninstalls PowerShell integration", async () => {
     vi.stubEnv("PSModulePath", ""); // It says which PowerShell version started the tests
     const projectsDir = join(home, "projects");

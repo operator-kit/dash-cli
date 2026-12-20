@@ -3,8 +3,9 @@
 //
 // On Linux and macOS every test gets its own home folder. Locally, run them in
 // Docker (see shells.Dockerfile). Windows finds profiles through the user's real Documents
-// folder, so there the tests overwrite real profiles and Dash settings. They only
-// run when DASH_TEST_DISPOSABLE=1 says the machine can be thrown away.
+// folder, so there the tests overwrite real profiles, Dash settings and the
+// system's PSModulePath. They only run when DASH_TEST_DISPOSABLE=1 says the machine
+// can be thrown away.
 import assert from "node:assert/strict";
 import { execSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -48,6 +49,18 @@ const powershell = {
   original: "# my own settings\n$MINE = 1\n",
   unsafeFolder: "zz$(ni pwned)",
 };
+
+if (WINDOWS) {
+  // Act like a computer with SQL Server's tools, whose folder looks like one of
+  // PowerShell 7's. Change the system's value too, because PowerShell 5.1 only adds
+  // the user's own folder when both are the same.
+  process.env.PSModulePath = [
+    "C:\\Program Files\\WindowsPowerShell\\Modules",
+    "C:\\Windows\\system32\\WindowsPowerShell\\v1.0\\Modules",
+    "C:\\Program Files\\Microsoft SQL Server\\130\\Tools\\PowerShell\\Modules",
+  ].join(";");
+  execSync('setx PSModulePath "%PSModulePath%" /M');
+}
 
 const SHELLS = WINDOWS
   ? {

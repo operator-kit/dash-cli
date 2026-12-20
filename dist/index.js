@@ -16441,12 +16441,15 @@ function getProfilesIn(docsDir) {
     join8(docsDir, "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1")
   ];
 }
-function getCallingPowerShellFolder() {
-  let modulePaths = (process.env.PSModulePath ?? "").split(";");
-  if (modulePaths.some((p) => /[\\/]PowerShell[\\/]Modules[\\/]?$/i.test(p)))
-    return "PowerShell";
-  let programFiles = (process.env.ProgramFiles ?? "C:\\Program Files").toLowerCase(), isUserFolder = (p) => /[\\/]WindowsPowerShell[\\/]Modules[\\/]?$/i.test(p) && !p.toLowerCase().startsWith(programFiles);
-  return modulePaths.some(isUserFolder) ? "WindowsPowerShell" : null;
+function getCallingPowerShellFolder(modulePath = process.env.PSModulePath ?? "", programFiles = process.env.ProgramFiles ?? "C:\\Program Files") {
+  for (let entry of modulePath.split(";")) {
+    let path2 = entry.toLowerCase().replace(/[\\/]+$/, "");
+    if (!(path2.startsWith(programFiles.toLowerCase()) && path2 !== `${programFiles.toLowerCase()}\\powershell\\modules`)) {
+      if (path2.endsWith("\\windowspowershell\\modules")) return "WindowsPowerShell";
+      if (path2.endsWith("\\powershell\\modules")) return "PowerShell";
+    }
+  }
+  return null;
 }
 function getPowerShellProfilesWithDash() {
   return getPowerShellProfileCandidates().filter((profilePath) => existsSync8(profilePath) && readFileSync7(profilePath, "utf-8").includes("# Dash CLI:"));
