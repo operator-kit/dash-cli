@@ -173,18 +173,48 @@ update the comment beside the `uses:` line.
 
 ## Release process
 
-Release publishing is not automated yet. The target release flow is:
+Publishing a GitHub release publishes the package to npm, through
+`.github/workflows/npm-publish.yml`.
 
-1. Prepare a release PR from `develop` to `main`.
-2. Include the version bump and release notes in that PR.
-3. Wait for CI to pass.
-4. Merge the PR into `main` with a merge commit.
-5. Create an annotated tag such as `v1.0.1`.
-6. Publish to npm from a dedicated release workflow.
+1. Open a release pull request from `develop` to `main`. Set the version with
+   `npm version <version> --no-git-tag-version`, rebuild `dist`, and include
+   release notes.
+2. Wait for CI to pass, then merge with a merge commit.
+3. Create a GitHub release from `main` with the tag `v<version>`, such as `v1.0.1`.
 
-The preferred publishing model is npm trusted publishing with GitHub Actions
-OIDC, not a long-lived `NPM_TOKEN`. Configure the trusted publisher in npm
-before adding an automated publish workflow.
+The workflow then:
 
-Release workflows should run on GitHub-hosted runners and should avoid package
-manager caching during publish jobs.
+- stops if the tag doesn't match the version in `package.json`, or if a stable
+  version isn't on `main`
+- packs the package once, installs it and runs it
+- runs all of CI, including macOS and Windows
+- publishes that same file, unless the version is already on npm
+
+### Beta releases
+
+Use a version such as `1.1.0-beta.1` and a tag such as `v1.1.0-beta.1`. Betas can
+come from any branch. Tick "Set as a pre-release" on GitHub. They are published
+under npm's `beta` tag, so only people who ask for them get them:
+
+```sh
+npm install -g @operatorkit/dash-cli@beta
+```
+
+### npm setup
+
+The workflow uses npm trusted publishing, not a stored `NPM_TOKEN`. npm only
+accepts a trusted publisher for a package that already exists, so the first version
+has to be published by hand.
+
+After that, someone who can publish the package sets it up once, with npm 11.15 or
+newer and two-factor authentication:
+
+```sh
+npm trust github @operatorkit/dash-cli --file npm-publish.yml --repo operator-kit/dash-cli --allow-publish
+```
+
+Do this shortly before a release, because npm drops a new setup that isn't used
+within two days. If the workflow file is renamed, set it up again.
+
+Keep the `publish` job free of checkouts, installs and caching. It is the only job
+that can publish, so nothing else should run in it.

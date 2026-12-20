@@ -11,13 +11,15 @@ A speedy little shortcut manager for your terminal.
 - Recent projects shown at top
 - Nested project drill-down navigation
 - Configurable via settings screen
-- Works with Bash and PowerShell
+- Works with Bash, Zsh, PowerShell and Git Bash on Linux, macOS and Windows
 - CLI and GUI interface for managing shortcuts
 
 ## Quick Start
 
+You need Node.js 20 or newer.
+
 ```bash
-npm install -g .
+npm install -g @operatorkit/dash-cli
 dash-cli
 ```
 
@@ -130,16 +132,14 @@ Press `Tab` twice from Projects to reach settings, or edit `~/.dash-cli/settings
 
 ## Installation
 
-### Prerequisites
-- Node.js 24.13.0 for development and CI (see `.nvmrc`)
+### Install or Update
 
-### Install
 ```bash
-cd D:\projects\cli-explorer
-npm install
-npm run build
-npm link
+npm install -g @operatorkit/dash-cli
 ```
+
+If you installed Dash from this repository before it was on npm, run
+`npm uninstall -g dash-cli` first, then `dash-cli --setup` after installing.
 
 ### Shell Setup
 
@@ -391,7 +391,15 @@ Stored in `~/.dash-cli/`:
 
 ## Development
 
+Use the Node.js version in `.nvmrc`.
+
 ```bash
-npm run dev    # Watch mode
-npm run build  # Manual build
+npm ci
+npm run dev          # Rebuild on every change
+npm test             # Unit tests
+npm run test:docker  # All Linux tests, without touching your own Dash setup
+npm link             # Use your build as dash-cli
 ```
+
+See [docs/workflow.md](https://github.com/operator-kit/dash-cli/blob/main/docs/workflow.md)
+for how branches, tests and releases work.

@@ -1,0 +1,120 @@
+name: Publish npm
+
+# Publishing a GitHub release publishes the version in package.json to npm. npm
+# trusts this file by name (trusted publishing), so there is no token to store.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    name: Pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      dist_tag: ${{ steps.release.outputs.dist_tag }}
+      published: ${{ steps.release.outputs.published }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Check the release
+        id: release
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          name="$(node -p 'require("./package.json").name')"
+          version="$(node -p 'require("./package.json").version')"
+
+          if [[ "$TAG" != "v$version" ]]; then
+            echo "::error::Release $TAG doesn't match version $version in package.json."
+            exit 1
+          fi
+
+          # Versions like 1.0.0-beta.1 can come from any branch, and only reach
+          # people who ask for the beta.
+          dist_tag=beta
+          if [[ "$version" != *-* ]]; then
+            dist_tag=latest
+            if ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "::error::$TAG isn't on main."
+              exit 1
+            fi
+          fi
+
+          published=false
+          if [[ -n "$(npm view "$name@$version" version 2>/dev/null || true)" ]]; then
+            published=true
+            echo "::notice::$name@$version is already on npm, so it won't be published again."
+          fi
+
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Pack and try the package
+        run: |
+          set -euo pipefail
+          npm pack
+          npm install -g ./operatorkit-dash-cli-*.tgz
+          test "$(dash-cli --version)" = "$(node -p 'require("./package.json").version')"
+
+      - name: Keep the package for publishing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: operatorkit-dash-cli-*.tgz
+          if-no-files-found: error
+
+  test:
+    name: CI
+    needs: pack
+    uses: ./.github/workflows/ci.yml
+
+  # Only this job may publish. It doesn't check out the repository or install
+  # anything, so no dependency can run with that permission.
+  publish:
+    name: Publish
+    needs: [pack, test]
+    if: needs.pack.outputs.published != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Get the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+
+      - name: Set up Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24.13.0 # Trusted publishing needs npm 11.5.1 or newer
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Publish to npm
+        env:
+          DIST_TAG: ${{ needs.pack.outputs.dist_tag }}
+        run: npm publish ./operatorkit-dash-cli-*.tgz --access public --tag "$DIST_TAG"
