@@ -968,6 +968,13 @@ export function App({ initialSettings, recentEntries: initialRecentEntries, shor
         );
       })}
 
+      {projects?.length === 0 && !isRefreshing && !searchTerm && !hasMoreBelow && (
+        <Box flexDirection="column">
+          <Text>  No Git projects found in {settings.projectsDir}</Text>
+          <Text dimColor>  Dash only lists Git repositories. Change the folder in the Settings tab.</Text>
+        </Box>
+      )}
+
       {hasMoreBelow && (
         <Box>
           <Text dimColor>  ↓ {items.length - scrollOffset - settings.visibleRows} more</Text>

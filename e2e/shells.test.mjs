@@ -369,6 +369,13 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         assert.equal(finalDir(), join(projects, "beta"));
       });
 
+      it("explains an empty project list", async () => {
+        const empty = join(projects, "nothing here");
+        mkdirSync(empty);
+        cli(["--setup", shell.setupArg, "--shortcut", "d"], `${empty}\n`);
+        await runTui(["d"], [{ see: "No Git projects found", press: "\x1b" }]);
+      });
+
       it("can be picked or turned down in the menu", async () => {
         const projectsQuestion = { see: "Where do you keep your projects?", press: `${projects}\r` };
         await runTui(["dash-cli"], [projectsQuestion, { see: "> d", press: "\r" }]);

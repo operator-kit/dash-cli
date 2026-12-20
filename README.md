@@ -28,6 +28,8 @@ Dash. The default is `d`, but you can choose any name. Then open a new terminal:
 d
 ```
 
+Dash lists the Git repositories inside your projects folder.
+
 The examples below use `d`. The full command, `dash-cli`, always works too.
 
 ## Shortcuts
