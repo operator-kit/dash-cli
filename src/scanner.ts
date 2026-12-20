@@ -25,8 +25,8 @@ function detectWSL(): boolean {
 }
 
 // Convert Windows path to WSL path if needed (D:\projects -> /mnt/d/projects)
-function toNativePath(windowsPath: string): string {
-  if (!detectWSL()) return windowsPath;
+export function toNativePath(windowsPath: string, inWSL = detectWSL()): string {
+  if (!inWSL) return windowsPath;
 
   // Check if it's a Windows-style path (e.g., D:\projects or D:/projects)
   const match = windowsPath.match(/^([a-zA-Z]):[/\\](.*)$/);

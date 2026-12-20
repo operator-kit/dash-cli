@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { findProjectByPath, getAllProjectPaths, scanProjects, scanProjectsAsync } from "./scanner.js";
+import { findProjectByPath, getAllProjectPaths, scanProjects, scanProjectsAsync, toNativePath } from "./scanner.js";
 import type { Settings } from "./types.js";
 
 let root: string | null = null;
@@ -30,6 +30,18 @@ function settings(projectsDir: string, overrides: Partial<Settings> = {}): Setti
     ...overrides,
   };
 }
+
+describe("toNativePath", () => {
+  it.each([
+    [String.raw`D:\my projects\web`, "/mnt/d/my projects/web"],
+    ["c:/Users/me", "/mnt/c/Users/me"],
+    ["/mnt/c/Users/me", "/mnt/c/Users/me"],
+    ["~/projects", "~/projects"],
+  ])("converts Windows paths in WSL (%s)", (typed, expected) => {
+    expect(toNativePath(typed, true)).toBe(expected);
+    expect(toNativePath(typed, false)).toBe(typed);
+  });
+});
 
 afterEach(() => {
   if (root) {

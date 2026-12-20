@@ -767,11 +767,12 @@ export function App({ initialSettings, recentEntries: initialRecentEntries, shor
       return;
     }
 
-    // Regular character input - add to search
-    if (input && input.length === 1 && !key.ctrl && !key.meta) {
-      if (input.charCodeAt(0) >= 32) {
-        setSearchTerm(prev => prev + input);
-      }
+    // Regular character input - add to search. Pasted text, and fast typing over a
+    // slow connection, arrive as several characters at once. Keys that Ink doesn't
+    // know arrive as their code, such as "[13;2u" for Shift+Enter in some terminals.
+    if (input && !key.ctrl && !key.meta && !/^\[[\d;<?]*[A-Za-z~]$/.test(input)) {
+      const text = input.replace(/[\x00-\x1f\x7f]/g, "");
+      if (text) setSearchTerm(prev => prev + text);
     }
   });
 

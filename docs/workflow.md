@@ -116,8 +116,8 @@ as a regression in the change, not as a reason to update the test.
 
 The container recreates npm's Windows folder layout for PowerShell, but it is
 still Linux. CI also runs these tests on macOS (bash 3.2, zsh and PowerShell 7) and
-Windows. To try Windows changes before pushing, use the VM below. WSL isn't
-covered, so check it by hand.
+Windows. To try Windows changes before pushing, use the VM below. CI doesn't cover
+WSL, so run `npm run test:wsl` before a release.
 
 ## Windows test VM
 
@@ -137,6 +137,22 @@ build again.
 Each test run boots a throwaway copy of the disk, so runs always start clean. Test
 runs have no network access apart from SSH, which only listens on `127.0.0.1`. Use
 `e2e/windows/vm.sh shell` to open a PowerShell prompt in a throwaway copy.
+
+### WSL
+
+`npm run test:wsl` runs the shell tests in bash, zsh and PowerShell 7 inside Ubuntu,
+in WSL 2 on the same VM. Add WSL to the VM once:
+
+```sh
+e2e/windows/vm.sh build-wsl
+```
+
+This downloads about 750 MB and keeps a second disk, `wsl.qcow2`, that builds on
+`base.qcow2`. After rebuilding the base disk, delete it and build it again. The
+computer must allow nested virtualization, which
+`/sys/module/kvm_*/parameters/nested` shows.
+
+### Safety
 
 On Windows the tests overwrite the user's shell profiles and Dash settings. They
 refuse to start unless `DASH_TEST_DISPOSABLE=1` is set, so only set it on a
