@@ -1,7 +1,7 @@
 import React from "react";
 import { render } from "ink";
 import { App } from "./components/App.js";
-import { getRecentAsync, addRecent, writeLastCommand } from "./history.js";
+import { getRecentAsync, addRecent, clearLastCommand, writeLastCommand } from "./history.js";
 import { getShortcutsAsync, getShortcutByTriggerAsync, generateCommand } from "./shortcuts.js";
 import { loadSettingsAsync, saveSettings } from "./settings.js";
 import { runSetup, runUninstall } from "./setup.js";
@@ -17,6 +17,9 @@ async function main() {
   initLog(debugMode);
   log("main() started");
   log(`args: ${JSON.stringify(filteredArgs)}`);
+
+  // Anything still here is from an earlier run, and would run after this one.
+  clearLastCommand();
 
   // Handle CLI API via -- separator
   const separatorIndex = filteredArgs.indexOf("--");

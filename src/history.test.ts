@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -55,5 +55,9 @@ describe("history", () => {
 
     expect(readFileSync(history.getCommandFile(), "utf-8")).toBe("cd /work/app\nnpm test");
     expect(history.getConfigDir()).toBe(join(home!, ".dash-cli"));
+
+    history.clearLastCommand();
+    expect(existsSync(history.getCommandFile())).toBe(false);
+    expect(() => history.clearLastCommand()).not.toThrow();
   });
 });
