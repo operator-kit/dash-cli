@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import type { ValidationResult } from "./types.js";
 
 /** The command that npm installs. The shell function wraps it. */
-export const FULL_COMMAND = "dash-cli";
+export const FULL_COMMAND = "dashcli";
 export const DEFAULT_SHORTCUT = "d";
 
 export type ShellProgram = "bash" | "zsh" | "pwsh" | "powershell.exe";
@@ -33,6 +33,9 @@ export function validateCommandName(name: string): ValidationResult {
   }
   return { valid: true };
 }
+
+/** What earlier versions called their shell function. */
+const OLD_FUNCTIONS = new Set(["dash", "dash-cli"]);
 
 const OUTPUT_START = "__dash_cli_output__";
 
@@ -81,8 +84,8 @@ function encodePowerShell(script: string): string {
 function parseBash(name: string, lines: string[]): ExistingCommand | null {
   const found = lines.find((line) => {
     if (!line.startsWith(`${name} is `)) return false;
-    const isDashAlias = /(aliased to .|alias for )dash(-cli)?\b/.test(line);
-    const isOldDashFunction = name === "dash" && /^dash is a (shell )?function/.test(line);
+    const isDashAlias = /(aliased to .|alias for )dash(-?cli)?\b/.test(line);
+    const isOldDashFunction = OLD_FUNCTIONS.has(name) && / is a (shell )?function/.test(line);
     return !isDashAlias && !isOldDashFunction;
   });
   if (!found) return null;
@@ -93,8 +96,8 @@ function parseBash(name: string, lines: string[]): ExistingCommand | null {
 function parsePowerShell(name: string, lines: string[]): ExistingCommand | null {
   for (const line of lines) {
     const [type, definition = "", options = ""] = line.split("|");
-    const isDashAlias = type === "Alias" && /^dash(-cli)?$/.test(definition);
-    const isOldDashFunction = type === "Function" && name === "dash";
+    const isDashAlias = type === "Alias" && /^dash(-?cli)?$/.test(definition);
+    const isOldDashFunction = type === "Function" && OLD_FUNCTIONS.has(name);
     if (isDashAlias || isOldDashFunction) continue;
 
     return {

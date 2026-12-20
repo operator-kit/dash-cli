@@ -8,16 +8,16 @@ import { hasSettings, loadSettingsAsync, saveSettings } from "./settings.js";
 import { explainMissingShellFunction, runSetup, runUninstall } from "./setup.js";
 import { initLog, log } from "./logger.js";
 
-const HELP = `Usage: dash-cli [trigger...]
+const HELP = `Usage: dashcli [trigger...]
 
-  dash-cli                  Open Dash
-  dash-cli <trigger...>     Run one or more shortcuts
-  dash-cli --setup          Choose your projects folder and shell shortcut
-  dash-cli --uninstall      Remove Dash from your shell profile
-  dash-cli -- <command>     Manage shortcuts (see dash-cli -- help)
-  dash-cli --version        Show the version
+  dashcli                  Open Dash
+  dashcli <trigger...>     Run one or more shortcuts
+  dashcli --setup          Choose your projects folder and shell shortcut
+  dashcli --uninstall      Remove Dash from your shell profile
+  dashcli -- <command>     Manage shortcuts (see dashcli -- help)
+  dashcli --version        Show the version
 
-The shortcut you chose during setup works the same way as dash-cli.`;
+The shortcut you chose during setup works the same way as dashcli.`;
 
 async function main() {
   const args = process.argv.slice(2);

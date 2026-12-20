@@ -112,8 +112,8 @@ jobs:
           set -euo pipefail
           for version in 20 22 24.13.0; do
             echo "::group::Node $version"
-            docker build -f e2e/Dockerfile --build-arg "NODE_VERSION=$version" -t "dash-cli-e2e:$version" .
-            docker run --rm "dash-cli-e2e:$version"
+            docker build -f e2e/Dockerfile --build-arg "NODE_VERSION=$version" -t "dashcli-e2e:$version" .
+            docker run --rm "dashcli-e2e:$version"
             echo "::endgroup::"
           done
 
@@ -158,7 +158,7 @@ jobs:
         run: |
           set -euo pipefail
           npm pack
-          npm install -g ./operatorkit-dash-cli-*.tgz
+          npm install -g ./operatorkit-dashcli-*.tgz
 
       # Same version as e2e/windows/vm.sh. Its prebuilt files need no install script.
       - name: Install node-pty

@@ -4,7 +4,7 @@ set -eu
 HOME_DIR=/tmp/dash-home
 PROJECTS_DIR=/tmp/dash-projects
 CONFIG_DIR="$HOME_DIR/.dash-cli"
-LAST_OUTPUT_FILE=/tmp/dash-cli-last-output.txt
+LAST_OUTPUT_FILE=/tmp/dashcli-last-output.txt
 
 export HOME="$HOME_DIR"
 export DASH_CLI_DOCUMENTS_DIR="$HOME_DIR/Documents"
@@ -111,118 +111,118 @@ if (!Function("data", `return (${process.argv[2]});`)(data)) {
 ' "$file" "$expression" || fail "JSON file assertion failed: $expression"
 }
 
-run_ok dash-cli -- help
-assert_contains "$(output)" "Usage: dash-cli -- <command>"
+run_ok dashcli -- help
+assert_contains "$(output)" "Usage: dashcli -- <command>"
 
-run_ok dash-cli --
+run_ok dashcli --
 assert_contains "$(output)" "Commands:"
 
-run_ok dash-cli -- list
+run_ok dashcli -- list
 assert_contains "$(output)" "No shortcuts configured."
 pass "help and empty list commands"
 
-run_ok dash-cli -- add proj "cd $PROJECTS_DIR/app" "npm test" --name "Project App" --json
+run_ok dashcli -- add proj "cd $PROJECTS_DIR/app" "npm test" --name "Project App" --json
 assert_json "$(output)" 'data.success === true && data.shortcut.trigger === "proj" && data.shortcut.name === "Project App" && data.shortcut.command.length === 2'
 
-run_ok dash-cli -- add test "npm test" --json
+run_ok dashcli -- add test "npm test" --json
 assert_json "$(output)" 'data.success === true && data.shortcut.trigger === "test"'
 
-run_ok dash-cli -- list --json
+run_ok dashcli -- list --json
 assert_json "$(output)" 'data.shortcuts.length === 2 && data.shortcuts[0].trigger === "proj" && data.shortcuts[1].trigger === "test"'
 
-run_ok dash-cli -- show PROJ --json
+run_ok dashcli -- show PROJ --json
 assert_json "$(output)" 'data.shortcut.trigger === "proj" && data.shortcut.caseSensitive === false'
 
-run_ok dash-cli -- show proj
+run_ok dashcli -- show proj
 assert_contains "$(output)" "Trigger:  proj"
 assert_contains "$(output)" "Project App"
 
-run_ok dash-cli -- edit proj --trigger app --name "Case App" --command "cd $PROJECTS_DIR/app,npm run dev" --case-sensitive --json
+run_ok dashcli -- edit proj --trigger app --name "Case App" --command "cd $PROJECTS_DIR/app,npm run dev" --case-sensitive --json
 assert_json "$(output)" 'data.success === true && data.shortcut.trigger === "app" && data.shortcut.caseSensitive === true && data.shortcut.command[1] === "npm run dev"'
 
-run_fail dash-cli -- show APP
+run_fail dashcli -- show APP
 assert_contains "$(output)" "Shortcut not found: APP"
 
-run_ok dash-cli -- show app --json
+run_ok dashcli -- show app --json
 assert_json "$(output)" 'data.shortcut.trigger === "app" && data.shortcut.name === "Case App"'
 pass "shortcut CRUD happy paths"
 
-run_fail dash-cli -- unknown
+run_fail dashcli -- unknown
 assert_contains "$(output)" "Unknown command: unknown"
 
-run_fail dash-cli -- add
-assert_contains "$(output)" "Usage: dash-cli -- add"
+run_fail dashcli -- add
+assert_contains "$(output)" "Usage: dashcli -- add"
 
-run_fail dash-cli -- add "bad trigger" "echo bad"
+run_fail dashcli -- add "bad trigger" "echo bad"
 assert_contains "$(output)" "Trigger cannot contain spaces"
 
-run_fail dash-cli -- add APP "echo duplicate"
+run_fail dashcli -- add APP "echo duplicate"
 assert_contains "$(output)" "collides"
 
-run_fail dash-cli -- edit app
+run_fail dashcli -- edit app
 assert_contains "$(output)" "No updates provided"
 
-run_fail dash-cli -- edit app --trigger test
+run_fail dashcli -- edit app --trigger test
 assert_contains "$(output)" "collides"
 
-run_fail dash-cli -- show missing --json
+run_fail dashcli -- show missing --json
 assert_json "$(output)" 'data.error === "Shortcut not found: missing"'
 
-run_fail dash-cli -- rm missing
+run_fail dashcli -- rm missing
 assert_contains "$(output)" "Shortcut not found: missing"
 pass "CLI error paths"
 
 rm -f "$CONFIG_DIR/last-command"
-run_ok dash-cli app test
+run_ok dashcli app test
 printf "cd %s/app\nnpm run dev\nnpm test" "$PROJECTS_DIR" > /tmp/expected-last-command
 assert_file_equals "$CONFIG_DIR/last-command" /tmp/expected-last-command
 
-run_fail dash-cli missing-trigger
+run_fail dashcli missing-trigger
 assert_contains "$(output)" "Shortcut not found: missing-trigger"
 pass "direct trigger execution"
 
-run_ok dash-cli --debug -- list --json
+run_ok dashcli --debug -- list --json
 assert_json "$(output)" 'Array.isArray(data.shortcuts)'
 assert_file_contains "$CONFIG_DIR/debug.log" "CLI mode detected"
 pass "debug logging for CLI route"
 
-run_ok dash-cli -- rm app --json
+run_ok dashcli -- rm app --json
 assert_json "$(output)" 'data.deleted === true && data.trigger === "app"'
 
-run_ok dash-cli -- list --json
+run_ok dashcli -- list --json
 assert_json "$(output)" 'data.shortcuts.length === 1 && data.shortcuts[0].trigger === "test"'
 pass "remove command"
 
-printf "%s\n" "$PROJECTS_DIR" | dash-cli --setup bash --alias >"$LAST_OUTPUT_FILE" 2>&1
-assert_file_contains "$HOME_DIR/.bashrc" "dash-cli"
-assert_file_contains "$HOME_DIR/.bashrc" "alias d=dash-cli"
+printf "%s\n" "$PROJECTS_DIR" | dashcli --setup bash --alias >"$LAST_OUTPUT_FILE" 2>&1
+assert_file_contains "$HOME_DIR/.bashrc" "dashcli"
+assert_file_contains "$HOME_DIR/.bashrc" "alias d=dashcli"
 assert_json_file "$CONFIG_DIR/settings.json" 'data.projectsDir === "/tmp/dash-projects"'
 
-run_ok dash-cli --uninstall bash
+run_ok dashcli --uninstall bash
 assert_not_contains_file "$HOME_DIR/.bashrc" "# Dash CLI:"
 [ -f "$HOME_DIR/.bashrc.bkp" ] || fail "expected bash profile backup"
 pass "bash setup and uninstall"
 
-printf "%s\n" "$PROJECTS_DIR" | dash-cli --setup powershell --alias >"$LAST_OUTPUT_FILE" 2>&1
+printf "%s\n" "$PROJECTS_DIR" | dashcli --setup powershell --alias >"$LAST_OUTPUT_FILE" 2>&1
 PS_PROFILE="$HOME_DIR/.config/powershell/Microsoft.PowerShell_profile.ps1"
-assert_file_contains "$PS_PROFILE" "function dash-cli"
-assert_file_contains "$PS_PROFILE" "Set-Alias -Name d -Value dash-cli"
+assert_file_contains "$PS_PROFILE" "function dashcli"
+assert_file_contains "$PS_PROFILE" "Set-Alias -Name d -Value dashcli"
 
-run_ok dash-cli --uninstall powershell
+run_ok dashcli --uninstall powershell
 assert_not_contains_file "$PS_PROFILE" "# Dash CLI:"
 pass "powershell profile setup and uninstall"
 
-run_fail dash-cli --uninstall fish
+run_fail dashcli --uninstall fish
 assert_contains "$(output)" "Unknown shell: fish"
-run_fail dash-cli --setup fish
+run_fail dashcli --setup fish
 assert_contains "$(output)" "Unknown shell: fish"
-run_fail dash-cli --setup bash --shortcut "a;b"
+run_fail dashcli --setup bash --shortcut "a;b"
 assert_contains "$(output)" "Can't use"
 pass "setup argument errors"
 
-run_ok dash-cli --version
+run_ok dashcli --version
 node -e 'process.exit(/^\d+\.\d+\.\d+/.test(process.argv[1]) ? 0 : 1)' "$(output)" || fail "expected a version number"
-run_ok dash-cli --help
+run_ok dashcli --help
 assert_contains "$(output)" "--setup"
 pass "version and help"
 

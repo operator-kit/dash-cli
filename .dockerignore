@@ -4,5 +4,5 @@ dist
 .git
 .claude
 .agents
-dash-cli-*.tgz
+*.tgz
 npm-debug.log*

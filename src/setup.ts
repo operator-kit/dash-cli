@@ -150,8 +150,8 @@ async function askForShortcut(prompt: Prompt, current: string | null, program: S
 function getBashWrapper(shortcut: string | null): string {
   let wrapper = `
 # Dash CLI: Navigate to projects
-dash-cli() {
-    DASH_CLI_SHELL=1 command dash-cli "$@"
+dashcli() {
+    DASH_CLI_SHELL=1 command dashcli "$@"
     local cmd_file="${toBashPath(COMMAND_FILE)}"
     if [ -f "$cmd_file" ]; then
         . "$cmd_file"
@@ -160,7 +160,7 @@ dash-cli() {
 }
 `;
   if (shortcut) {
-    wrapper += `alias ${shortcut}=dash-cli
+    wrapper += `alias ${shortcut}=dashcli
 `;
   }
   return wrapper;
@@ -172,7 +172,7 @@ function getPowerShellWrapper(shortcut: string | null): string {
   const lines = [
     "",
     "# Dash CLI: Navigate to projects",
-    "function dash-cli {",
+    "function dashcli {",
     // PowerShell drops `--` from a function's arguments, so read them from the
     // typed line instead. Parsing it finds where this command ends, so `;` and `|`
     // aren't included, and works whatever name the function was called by.
@@ -185,16 +185,16 @@ function getPowerShellWrapper(shortcut: string | null): string {
     "        $rawArgs = $dashLine.Substring($dashStart, $dashEnd - $dashStart)",
     "    }",
     '    $exe = if ($IsWindows -or $PSVersionTable.PSVersion -lt "6.0") { ".exe" } else { "" }',
-    "    $cmdSource = (Get-Command dash-cli -CommandType Application, ExternalScript | Select-Object -First 1).Source",
+    "    $cmdSource = (Get-Command dashcli -CommandType Application, ExternalScript | Select-Object -First 1).Source",
     "    $npmPrefix = Split-Path $cmdSource",
-    '    $scriptPath = Join-Path $npmPrefix "node_modules\\@operatorkit\\dash-cli\\dist\\index.js"',
+    '    $scriptPath = Join-Path $npmPrefix "node_modules\\@operatorkit\\dashcli\\dist\\index.js"',
     '    $env:DASH_CLI_SHELL = "1"',
     "    if ($rawArgs -and (Test-Path -LiteralPath $scriptPath)) {",
     '        Invoke-Expression "node$exe `"$scriptPath`" $rawArgs"',
     "    } elseif ($rawArgs) {",
     // Other package managers and systems keep the script elsewhere. Avoid their
     // .ps1 launchers, which drop `--`.
-    "        $cmdSource = (Get-Command dash-cli -CommandType Application | Select-Object -First 1).Source",
+    "        $cmdSource = (Get-Command dashcli -CommandType Application | Select-Object -First 1).Source",
     '        Invoke-Expression "& `"$cmdSource`" $rawArgs"',
     "    } else {",
     "        & $cmdSource",
@@ -210,7 +210,7 @@ function getPowerShellWrapper(shortcut: string | null): string {
   ];
   let wrapper = lines.join("\n");
   if (shortcut) {
-    wrapper += `\nSet-Alias -Name ${shortcut} -Value dash-cli\n`;
+    wrapper += `\nSet-Alias -Name ${shortcut} -Value dashcli\n`;
   }
   return wrapper;
 }
@@ -400,8 +400,9 @@ function parseShellArg(shellArg: string | undefined, usage: string): Shell {
   return shell;
 }
 
-// Matches the line after the function. Early versions called the function `dash`.
-const SHORTCUT_LINE = /^\s*(?:alias ([\w-]+)=|Set-Alias -Name ([\w-]+) -Value )dash(?:-cli)?\s*$/;
+// Matches the line after the function. Earlier versions called the function `dash`,
+// then `dash-cli`.
+const SHORTCUT_LINE = /^\s*(?:alias ([\w-]+)=|Set-Alias -Name ([\w-]+) -Value )dash(?:-?cli)?\s*$/;
 const OLD_FUNCTION = /^(?:dash\(\)|function dash) \{/m;
 
 /**
@@ -695,7 +696,7 @@ export function explainMissingShellFunction(): void {
 export async function runUninstall(shellArg?: string): Promise<void> {
   console.log("Removing Dash CLI shell integration...\n");
 
-  const shell = parseShellArg(shellArg, "Usage: dash-cli --uninstall [bash|powershell]");
+  const shell = parseShellArg(shellArg, "Usage: dashcli --uninstall [bash|powershell]");
 
   if (shell === "bash") {
     uninstallBash();

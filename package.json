@@ -1,10 +1,10 @@
 {
-  "name": "@operatorkit/dash-cli",
-  "version": "1.0.0-beta.1",
+  "name": "@operatorkit/dashcli",
+  "version": "1.0.0-beta.2",
   "description": "A speedy little project switcher for your terminal.",
   "type": "module",
   "bin": {
-    "dash-cli": "dist/index.js"
+    "dashcli": "dist/index.js"
   },
   "files": [
     "dist"
@@ -20,10 +20,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "docker build -f e2e/Dockerfile -t dash-cli-e2e . && docker run --rm dash-cli-e2e",
-    "test:shells": "docker build -f e2e/shells.Dockerfile -t dash-cli-shells . && docker run --rm dash-cli-shells",
+    "test:e2e": "docker build -f e2e/Dockerfile -t dashcli-e2e . && docker run --rm dashcli-e2e",
+    "test:shells": "docker build -f e2e/shells.Dockerfile -t dashcli-shells . && docker run --rm dashcli-shells",
     "test:windows": "e2e/windows/vm.sh test",
-    "test:docker": "docker build -f e2e/Dockerfile --target build -t dash-cli-unit . && docker run --rm dash-cli-unit sh -c 'npm run typecheck && npm test' && npm run test:e2e && npm run test:shells",
+    "test:docker": "docker build -f e2e/Dockerfile --target build -t dashcli-unit . && docker run --rm dashcli-unit sh -c 'npm run typecheck && npm test' && npm run test:e2e && npm run test:shells",
     "prepack": "npm run build"
   },
   "keywords": [
@@ -34,11 +34,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/operator-kit/dash-cli.git"
+    "url": "git+https://github.com/operator-kit/dashcli.git"
   },
-  "homepage": "https://github.com/operator-kit/dash-cli#readme",
+  "homepage": "https://github.com/operator-kit/dashcli#readme",
   "bugs": {
-    "url": "https://github.com/operator-kit/dash-cli/issues"
+    "url": "https://github.com/operator-kit/dashcli/issues"
   },
   "publishConfig": {
     "access": "public"
