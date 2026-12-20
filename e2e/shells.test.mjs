@@ -494,6 +494,22 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         });
       }
 
+      // Only WSL can open folders on the Windows drive, using either kind of path.
+      it("opens projects on the Windows drive", { skip: !process.env.WSL_DISTRO_NAME }, async () => {
+        const folder = mkdtempSync("/mnt/c/Users/Public/dash projects-");
+        try {
+          mkdirSync(join(folder, "Café", ".git"), { recursive: true });
+          const windowsPath = execSync(`wslpath -w '${folder}'`, { encoding: "utf8" }).trim();
+          assert.match(windowsPath, /^C:\\/);
+          const { status, stdout } = cli(["--setup", shell.setupArg, "--shortcut", "d"], `${windowsPath}\n`);
+          assert.equal(status, 0, stdout);
+          await runTui(["d", shell.pwdTo(out)], [{ see: "Café", press: "\r" }]);
+          assert.equal(finalDir(), join(folder, "Café"));
+        } finally {
+          rmSync(folder, { recursive: true, force: true });
+        }
+      });
+
       it("stays put when cancelled", async () => {
         await runTui(["d", shell.pwdTo(out)], [{ see: "with space", press: "\x1b" }]);
         assert.equal(finalDir(), home);
