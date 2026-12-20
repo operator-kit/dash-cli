@@ -113,3 +113,7 @@ jobs:
             docker run --rm "dash-cli-e2e:$version"
             echo "::endgroup::"
           done
+
+      - name: Run shell integration tests
+        if: steps.changes.outputs.docs_only != 'true'
+        run: npm run test:shells

@@ -43,6 +43,7 @@ npm test
 npm run test:coverage
 npm pack --dry-run
 npm run test:e2e
+npm run test:shells
 ```
 
 `npm pack --dry-run` is part of CI to show what would be published. The `files`
@@ -96,6 +97,29 @@ The e2e suite intentionally avoids full TUI navigation. TUI behavior is covered
 primarily by Ink component tests, while Docker e2e covers CLI command behavior
 and the shell-facing side effects that are difficult to validate with unit
 tests alone.
+
+## Shell integration tests
+
+`npm run test:shells` covers the functions that `dash-cli --setup` adds to a
+shell profile. It installs the packed tarball in a container, runs setup, then
+loads the resulting profile in real bash, zsh and PowerShell 7 shells. The tests
+check that the shell changes directory, that arguments survive, that the project
+picker works in a pseudo-terminal, and that setup and uninstall leave the rest of
+the profile alone.
+
+These tests record behaviour that already works across platforms. Treat a failure
+as a regression in the change, not as a reason to update the test. Tests under
+"known issues" describe wanted behaviour that doesn't hold yet. They are marked
+`todo`, so they don't fail the run. Remove the mark when fixing one.
+
+The container recreates npm's Windows folder layout for PowerShell, but it is
+still Linux. It doesn't cover Windows PowerShell 5.1, Git Bash, macOS or WSL.
+
+## Testing without touching your machine
+
+`npm run test:docker` runs the type check, unit, e2e and shell tests in
+containers. Use it if you have Dash installed locally, because a linked install
+runs this repository's `dist/index.js`.
 
 ## Docs-only changes
 
