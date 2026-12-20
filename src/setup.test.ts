@@ -92,6 +92,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.doUnmock("node:os");
   vi.doUnmock("./prompt.js");
   vi.doUnmock("./menu.js");
@@ -126,6 +127,7 @@ describe("setup", () => {
   });
 
   it("sets up and uninstalls PowerShell integration", async () => {
+    vi.stubEnv("PSModulePath", ""); // It says which PowerShell version started the tests
     const projectsDir = join(home, "projects");
     const { mkdirSync } = await import("node:fs");
     mkdirSync(projectsDir);

@@ -46,6 +46,10 @@ npm run test:e2e
 npm run test:shells
 ```
 
+When those pass, the `shells` job runs `npm test` and the shell integration tests
+on GitHub's macOS and Windows machines, using the packed tarball. Both are free
+for public repositories.
+
 `npm pack --dry-run` is part of CI to show what would be published. The `files`
 list in `package.json` limits the package to `dist`, plus the README, LICENSE and
 `package.json` that npm always includes. `prepack` rebuilds `dist` first, so a
@@ -111,8 +115,9 @@ These tests record behaviour that already works across platforms. Treat a failur
 as a regression in the change, not as a reason to update the test.
 
 The container recreates npm's Windows folder layout for PowerShell, but it is
-still Linux. Use the Windows VM below for real Windows shells. macOS and WSL
-aren't covered yet.
+still Linux. CI also runs these tests on macOS (bash 3.2, zsh and PowerShell 7) and
+Windows. To try Windows changes before pushing, use the VM below. WSL isn't
+covered, so check it by hand.
 
 ## Windows test VM
 
@@ -156,7 +161,8 @@ running the test commands. If any non-Markdown file changed, the full checks run
 
 The CI workflow should stay conservative:
 
-- use `npm ci`, not `npm install`
+- use `npm ci`, not `npm install`. The exceptions are the packed tarball and
+  `node-pty`, a Windows test tool with a pinned version and no install scripts
 - commit `package-lock.json`
 - use `permissions: contents: read` by default
 - do not use `pull_request_target` for test workflows

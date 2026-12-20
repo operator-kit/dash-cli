@@ -174,7 +174,8 @@ for (const [name, shell] of Object.entries(SHELLS)) {
       projects = join(home, "dash-projects");
       out = join(home, "pwd.txt");
       profile = join(home, shell.profile);
-      env = { ...process.env, TERM: "xterm-256color", ...(WINDOWS ? {} : { HOME: home }), ...shell.env };
+      // Some people have CI set in their own shell, which mustn't stop Dash drawing.
+      env = { ...process.env, TERM: "xterm-256color", CI: "true", ...(WINDOWS ? {} : { HOME: home }), ...shell.env };
       for (const dir of ["alpha/.git", "beta/.git", "with space/.git"]) {
         mkdirSync(join(projects, dir), { recursive: true });
       }

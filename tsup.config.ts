@@ -33,6 +33,15 @@ export default defineConfig({
         build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export {};" }));
       },
     },
+    {
+      // Ink draws nothing until it exits if CI, or any variable starting with
+      // CI_, is set. Some people have those in their own shell.
+      name: "stub-is-in-ci",
+      setup(build) {
+        build.onResolve({ filter: /^is-in-ci$/ }, () => ({ path: "is-in-ci", namespace: "stub-ci" }));
+        build.onLoad({ filter: /.*/, namespace: "stub-ci" }, () => ({ contents: "export default false;" }));
+      },
+    },
   ],
   banner: {
     js: `#!/usr/bin/env node
