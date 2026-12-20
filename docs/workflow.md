@@ -37,6 +37,7 @@ For code changes, CI runs:
 
 ```sh
 npm ci
+npm run typecheck
 npm run build
 npm test
 npm run test:coverage
@@ -44,14 +45,20 @@ npm pack --dry-run
 npm run test:e2e
 ```
 
-`npm pack --dry-run` is part of CI because tests may live beside source files.
-It verifies that `.npmignore` continues to exclude test-only files and CI-only
-files from published packages.
+`npm pack --dry-run` is part of CI to show what would be published. The `files`
+list in `package.json` limits the package to `dist`, plus the README, LICENSE and
+`package.json` that npm always includes. `prepack` rebuilds `dist` first, so a
+stale build cannot be published.
 
-`npm run test:e2e` builds a Docker image from the repository and exercises the
-installed `dash-cli` binary against an isolated `$HOME`. The e2e suite focuses
+All runtime libraries are bundled into `dist/index.js`, so they belong in
+`devDependencies`. Anything in `dependencies` would be downloaded by users and
+never loaded.
+
+`npm run test:e2e` packs the repository, installs the tarball globally in a clean
+Docker image, and exercises the installed `dash-cli` binary against an isolated `$HOME`. The e2e suite focuses
 on command-line routes that do not launch the TUI, including shortcut CRUD,
-direct trigger execution, setup, and uninstall behavior.
+direct trigger execution, setup, and uninstall behavior. CI runs it on Node 20,
+22 and the pinned 24 release, matching the `engines` range.
 
 CI reads the Node.js version from `.nvmrc`. Keep that file pinned to an exact
 version so npm lockfile behavior does not drift as new Node patch releases ship.
@@ -78,9 +85,10 @@ Run Docker e2e tests locally with:
 npm run test:e2e
 ```
 
-The Docker flow uses the Node.js version pinned in the e2e Dockerfile, builds
-`dist/index.js`, links the package binary, and verifies the real `dash-cli`
-entrypoint. It sets `HOME=/tmp/dash-home` inside the container so config files,
+The Docker flow builds and packs with the Node.js version pinned in the e2e
+Dockerfile, then installs the tarball in a second image and verifies the real
+`dash-cli` entrypoint. Set the `NODE_VERSION` build argument to install and run it
+on another version. It sets `HOME=/tmp/dash-home` inside the container so config files,
 shortcuts, history, debug logs, shell profile edits, and `last-command` writes
 cannot touch the host machine.
 

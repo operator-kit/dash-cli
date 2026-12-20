@@ -83,6 +83,10 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: npm ci
 
+      - name: Check types
+        if: steps.changes.outputs.docs_only != 'true'
+        run: npm run typecheck
+
       - name: Run build
         if: steps.changes.outputs.docs_only != 'true'
         run: npm run build
@@ -101,4 +105,11 @@ jobs:
 
       - name: Run Docker e2e tests
         if: steps.changes.outputs.docs_only != 'true'
-        run: npm run test:e2e
+        run: |
+          set -euo pipefail
+          for version in 20 22 24.13.0; do
+            echo "::group::Node $version"
+            docker build -f e2e/Dockerfile --build-arg "NODE_VERSION=$version" -t "dash-cli-e2e:$version" .
+            docker run --rm "dash-cli-e2e:$version"
+            echo "::endgroup::"
+          done
