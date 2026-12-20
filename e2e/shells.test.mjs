@@ -1,4 +1,4 @@
-// Baseline for the shell functions that `dash-cli --setup` installs. Each test
+// Baseline for the shell functions that `dashcli --setup` installs. Each test
 // runs a real shell that loads its own profile.
 //
 // On Linux and macOS every test gets its own home folder. Locally, run them in
@@ -21,7 +21,7 @@ if (WINDOWS && process.env.DASH_TEST_DISPOSABLE !== "1") {
   throw new Error("These tests overwrite your PowerShell and Bash profiles. Use e2e/windows/vm.sh.");
 }
 
-const CLI = join(execSync("npm root -g", { encoding: "utf8" }).trim(), "@operatorkit", "dash-cli", "dist", "index.js");
+const CLI = join(execSync("npm root -g", { encoding: "utf8" }).trim(), "@operatorkit", "dashcli", "dist", "index.js");
 
 const bash = {
   setupArg: "bash",
@@ -221,7 +221,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
 
       // Windows sets PSModulePath for every program, so Git Bash can look like PowerShell.
       it("is found when setup isn't told which shell to use", () => {
-        const { stdout, stderr } = run(shell.pipe(projects, "dash-cli --setup --shortcut d"));
+        const { stdout, stderr } = run(shell.pipe(projects, "dashcli --setup --shortcut d"));
         assert.equal(block(), 1, stdout + stderr);
       });
 
@@ -232,7 +232,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
           clean();
           mkdirSync(projects, { recursive: true });
           for (const folder of folders) mkdirSync(join(home, "Documents", folder), { recursive: true });
-          run(shell.pipe(projects, "dash-cli --setup --shortcut d"));
+          run(shell.pipe(projects, "dashcli --setup --shortcut d"));
           assert.ok(existsSync(profile) && block() === 1, `folders: ${folders.join(", ") || "none"}`);
         }
       });
@@ -242,9 +242,9 @@ for (const [name, shell] of Object.entries(SHELLS)) {
         const folder = name.includes("5.1") ? "PowerShell" : "WindowsPowerShell";
         const other = join(home, "Documents", folder, "Microsoft.PowerShell_profile.ps1");
         mkdirSync(dirname(other), { recursive: true });
-        writeFileSync(other, readFileSync(profile, "utf8").replace("function dash-cli", "# old\nfunction dash-cli"));
+        writeFileSync(other, readFileSync(profile, "utf8").replace("function dashcli", "# old\nfunction dashcli"));
         // The .cmd avoids the function, which doesn't pass piped input on.
-        run(shell.pipe(projects, "dash-cli.cmd --setup --shortcut d"));
+        run(shell.pipe(projects, "dashcli.cmd --setup --shortcut d"));
         assert.equal(block(), 1);
         assert.equal(readFileSync(other, "utf8"), readFileSync(profile, "utf8"));
       });
@@ -259,7 +259,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
     describe("commands", () => {
       beforeEach(setup);
 
-      for (const command of ["dash-cli", "d"]) {
+      for (const command of ["dashcli", "d"]) {
         it(`${command} <trigger> changes the shell's directory`, () => {
           cli(["--", "add", "al", `cd "${join(projects, "alpha")}"`]);
           run(`${command} al`, shell.pwdTo(out));
@@ -289,8 +289,8 @@ for (const [name, shell] of Object.entries(SHELLS)) {
       it("works when another package manager installed it", { skip: !WINDOWS || shell.setupArg !== "powershell" }, () => {
         const bin = join(projects, "other bin");
         mkdirSync(bin);
-        writeFileSync(join(bin, "dash-cli.cmd"), `@echo other-launcher 1>&2\r\n@node "${CLI}" %*\r\n`);
-        writeFileSync(join(bin, "dash-cli.ps1"), `throw "This launcher drops --"\n`);
+        writeFileSync(join(bin, "dashcli.cmd"), `@echo other-launcher 1>&2\r\n@node "${CLI}" %*\r\n`);
+        writeFileSync(join(bin, "dashcli.ps1"), `throw "This launcher drops --"\n`);
         const { stderr, stdout } = run(
           `$env:PATH = "${bin};$env:PATH"`,
           `d -- add sp "cd '${join(projects, "with space")}'" --name "My Project"`,
@@ -349,13 +349,13 @@ for (const [name, shell] of Object.entries(SHELLS)) {
           const result = answer(name, ...confirm);
           assert.equal(result.status, 0, result.stdout + result.stderr);
           assert.ok(opensWith(name));
-          assert.ok(opensWith("dash-cli"));
+          assert.ok(opensWith("dashcli"));
         });
       }
 
       it("can be left out", () => {
         assert.equal(answer("none").status, 0);
-        assert.ok(opensWith("dash-cli"));
+        assert.ok(opensWith("dashcli"));
         assert.ok(!opensWith("d"));
       });
 
@@ -381,7 +381,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
       });
 
       it("is asked for on first run, and works in the next terminal", async () => {
-        await runTui(["dash-cli"], [
+        await runTui(["dashcli"], [
           { see: "Where do you keep your projects?", press: `${projects}\r` },
           { see: "> d", press: DOWN },
           { see: "> Another name", press: "\r" },
@@ -403,19 +403,19 @@ for (const [name, shell] of Object.entries(SHELLS)) {
 
       it("can be picked or turned down in the menu", async () => {
         const projectsQuestion = { see: "Where do you keep your projects?", press: `${projects}\r` };
-        await runTui(["dash-cli"], [projectsQuestion, { see: "> d", press: "\r" }]);
+        await runTui(["dashcli"], [projectsQuestion, { see: "> d", press: "\r" }]);
         assert.ok(opensWith("d"));
         await runTui(["d --setup"], [
           projectsQuestion,
           { see: "> d", press: UP },
           { see: "> No shortcut", press: "\r" },
         ]);
-        assert.ok(opensWith("dash-cli"));
+        assert.ok(opensWith("dashcli"));
         assert.ok(!opensWith("d"));
       });
 
       it("goes back to the menu from the name question", async () => {
-        await runTui(["dash-cli"], [
+        await runTui(["dashcli"], [
           { see: "Where do you keep your projects?", press: `${projects}\r` },
           { see: "> d", press: DOWN },
           { see: "> Another name", press: "\r" },
@@ -427,7 +427,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
 
       it("asks before using a taken name from the menu", async () => {
         writeFileSync(profile, `${shell.original}${shell.define("mine")}\n`);
-        await runTui(["dash-cli"], [
+        await runTui(["dashcli"], [
           { see: "Where do you keep your projects?", press: `${projects}\r` },
           { see: "> d", press: DOWN },
           { see: "> Another name", press: "\r" },
@@ -441,7 +441,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
       });
 
       it("changes nothing when the menu is cancelled", async () => {
-        await runTui(["dash-cli"], [
+        await runTui(["dashcli"], [
           { see: "Where do you keep your projects?", press: `${projects}\r` },
           { see: "> d", press: "\x1b" },
         ]);

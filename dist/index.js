@@ -10278,7 +10278,7 @@ var HumanFormatter, JsonFormatter, init_formatters = __esm({
 
 // src/cli/commands.ts
 function showHelp(fmt) {
-  console.log(`Usage: dash-cli -- <command> [args] [flags]
+  console.log(`Usage: dashcli -- <command> [args] [flags]
 
 Commands:
   add <trigger> <cmd...>  Add shortcut (--name, --case-sensitive)
@@ -10294,19 +10294,19 @@ Flags:
   --command "cmd"         Set command(s)
 
 Examples:
-  dash-cli -- add proj "cd /projects/myproj" "code ."
-  dash-cli -- add proj "cd /foo" --name "My Project"
-  dash-cli -- list --json
-  dash-cli -- show proj
-  dash-cli -- edit proj --name "New Name" --case-sensitive
-  dash-cli -- rm proj`);
+  dashcli -- add proj "cd /projects/myproj" "code ."
+  dashcli -- add proj "cd /foo" --name "My Project"
+  dashcli -- list --json
+  dashcli -- show proj
+  dashcli -- edit proj --name "New Name" --case-sensitive
+  dashcli -- rm proj`);
 }
 var handleAdd, handleList, handleShow, handleEdit, handleRm, commands, init_commands = __esm({
   "src/cli/commands.ts"() {
     "use strict";
     init_shortcuts();
     handleAdd = async (args, flags, fmt) => {
-      args.length < 2 && fmt.error('Usage: dash-cli -- add <trigger> <command...> [--name "Name"] [--case-sensitive]');
+      args.length < 2 && fmt.error('Usage: dashcli -- add <trigger> <command...> [--name "Name"] [--case-sensitive]');
       let trigger = args[0], commands2 = args.slice(1), formatResult = validateTriggerFormat(trigger);
       formatResult.valid || fmt.error(formatResult.error || "Invalid trigger format");
       let caseSensitive = flags["case-sensitive"] === !0, name = typeof flags.name == "string" ? flags.name : trigger, collisionResult = validateTrigger(trigger, caseSensitive);
@@ -10335,7 +10335,7 @@ var handleAdd, handleList, handleShow, handleEdit, handleRm, commands, init_comm
       }));
       fmt.table(rows);
     }, handleShow = async (args, flags, fmt) => {
-      args.length < 1 && fmt.error("Usage: dash-cli -- show <trigger>");
+      args.length < 1 && fmt.error("Usage: dashcli -- show <trigger>");
       let trigger = args[0], shortcut = getShortcutByTrigger(trigger);
       if (shortcut || fmt.error(`Shortcut not found: ${trigger}`), flags.json) {
         fmt.json({ shortcut });
@@ -10345,7 +10345,7 @@ var handleAdd, handleList, handleShow, handleEdit, handleRm, commands, init_comm
       for (let cmd of shortcut.command)
         console.log(`    ${cmd}`);
     }, handleEdit = async (args, flags, fmt) => {
-      args.length < 1 && fmt.error('Usage: dash-cli -- edit <trigger> [--name "Name"] [--trigger new] [--command "cmd1" --command "cmd2"] [--case-sensitive]');
+      args.length < 1 && fmt.error('Usage: dashcli -- edit <trigger> [--name "Name"] [--trigger new] [--command "cmd1" --command "cmd2"] [--case-sensitive]');
       let trigger = args[0], shortcut = getShortcutByTrigger(trigger);
       shortcut || fmt.error(`Shortcut not found: ${trigger}`);
       let updates = {};
@@ -10363,7 +10363,7 @@ var handleAdd, handleList, handleShow, handleEdit, handleRm, commands, init_comm
         fmt.error(err instanceof Error ? err.message : "Failed to update shortcut");
       }
     }, handleRm = async (args, flags, fmt) => {
-      args.length < 1 && fmt.error("Usage: dash-cli -- rm <trigger>");
+      args.length < 1 && fmt.error("Usage: dashcli -- rm <trigger>");
       let trigger = args[0], shortcut = getShortcutByTrigger(trigger);
       shortcut || fmt.error(`Shortcut not found: ${trigger}`), removeShortcut(shortcut.id) || fmt.error("Failed to remove shortcut"), flags.json ? fmt.json({ deleted: !0, trigger: shortcut.trigger }) : fmt.success(`Removed shortcut: ${shortcut.trigger}`);
     }, commands = {
@@ -10388,7 +10388,7 @@ async function dispatch(argv) {
     return;
   }
   let handler = commands[command];
-  handler || fmt.error(`Unknown command: ${command}. Run "dash-cli -- help" for usage.`), await handler(positional, flags, fmt);
+  handler || fmt.error(`Unknown command: ${command}. Run "dashcli -- help" for usage.`), await handler(positional, flags, fmt);
 }
 var init_cli = __esm({
   "src/cli/index.ts"() {
@@ -16111,7 +16111,7 @@ import { homedir as homedir7 } from "os";
 
 // src/command-name.ts
 import { spawnSync } from "child_process";
-var FULL_COMMAND = "dash-cli", DEFAULT_SHORTCUT = "d", RESERVED = new Set(
+var FULL_COMMAND = "dashcli", DEFAULT_SHORTCUT = "d", RESERVED = new Set(
   `begin break case catch class continue coproc data do done elif else elseif end enum esac exit fi filter finally
   for foreach from function if in local node param process return rm select switch then throw time trap try until
   using while`.split(/\s+/)
@@ -16119,7 +16119,7 @@ var FULL_COMMAND = "dash-cli", DEFAULT_SHORTCUT = "d", RESERVED = new Set(
 function validateCommandName(name) {
   return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(name) ? RESERVED.has(name.toLowerCase()) ? { valid: !1, error: `"${name}" has a special meaning in the shell. Choose another name.` } : { valid: !0 } : { valid: !1, error: "Use letters, numbers, - or _, starting with a letter." };
 }
-var OUTPUT_START = "__dash_cli_output__";
+var OLD_FUNCTIONS = /* @__PURE__ */ new Set(["dash", "dash-cli"]), OUTPUT_START = "__dash_cli_output__";
 function findExistingCommand(name, program) {
   if (!validateCommandName(name).valid || program === "bash" && process.platform === "win32" && !process.env.MSYSTEM) return null;
   let isPowerShell = program === "pwsh" || program === "powershell.exe", args = isPowerShell ? ["-NoLogo", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand", encodePowerShell(`
@@ -16149,15 +16149,15 @@ function encodePowerShell(script) {
 function parseBash(name, lines) {
   let found = lines.find((line) => {
     if (!line.startsWith(`${name} is `)) return !1;
-    let isDashAlias = /(aliased to .|alias for )dash(-cli)?\b/.test(line), isOldDashFunction = name === "dash" && /^dash is a (shell )?function/.test(line);
+    let isDashAlias = /(aliased to .|alias for )dash(-?cli)?\b/.test(line), isOldDashFunction = OLD_FUNCTIONS.has(name) && / is a (shell )?function/.test(line);
     return !isDashAlias && !isOldDashFunction;
   });
   return found ? { description: found, essential: /shell (builtin|keyword)|reserved word/.test(found) } : null;
 }
 function parsePowerShell(name, lines) {
   for (let line of lines) {
-    let [type, definition = "", options = ""] = line.split("|");
-    if (!(type === "Alias" && /^dash(-cli)?$/.test(definition) || type === "Function" && name === "dash"))
+    let [type, definition = "", options = ""] = line.split("|"), isDashAlias = type === "Alias" && /^dash(-?cli)?$/.test(definition), isOldDashFunction = type === "Function" && OLD_FUNCTIONS.has(name);
+    if (!(isDashAlias || isOldDashFunction))
       return {
         description: definition ? `${name} is ${definition}` : `${name} is a ${type.toLowerCase()}`,
         // PowerShell refuses to replace these, and would print an error every time it starts.
@@ -16333,8 +16333,8 @@ What would you like to type to open Dash?`), console.log(`(Type a name, or none 
 function getBashWrapper(shortcut) {
   let wrapper = `
 # Dash CLI: Navigate to projects
-dash-cli() {
-    DASH_CLI_SHELL=1 command dash-cli "$@"
+dashcli() {
+    DASH_CLI_SHELL=1 command dashcli "$@"
     local cmd_file="${toBashPath(COMMAND_FILE2)}"
     if [ -f "$cmd_file" ]; then
         . "$cmd_file"
@@ -16342,14 +16342,14 @@ dash-cli() {
     fi
 }
 `;
-  return shortcut && (wrapper += `alias ${shortcut}=dash-cli
+  return shortcut && (wrapper += `alias ${shortcut}=dashcli
 `), wrapper;
 }
 function getPowerShellWrapper(shortcut) {
   let wrapper = [
     "",
     "# Dash CLI: Navigate to projects",
-    "function dash-cli {",
+    "function dashcli {",
     // PowerShell drops `--` from a function's arguments, so read them from the
     // typed line instead. Parsing it finds where this command ends, so `;` and `|`
     // aren't included, and works whatever name the function was called by.
@@ -16362,16 +16362,16 @@ function getPowerShellWrapper(shortcut) {
     "        $rawArgs = $dashLine.Substring($dashStart, $dashEnd - $dashStart)",
     "    }",
     '    $exe = if ($IsWindows -or $PSVersionTable.PSVersion -lt "6.0") { ".exe" } else { "" }',
-    "    $cmdSource = (Get-Command dash-cli -CommandType Application, ExternalScript | Select-Object -First 1).Source",
+    "    $cmdSource = (Get-Command dashcli -CommandType Application, ExternalScript | Select-Object -First 1).Source",
     "    $npmPrefix = Split-Path $cmdSource",
-    '    $scriptPath = Join-Path $npmPrefix "node_modules\\@operatorkit\\dash-cli\\dist\\index.js"',
+    '    $scriptPath = Join-Path $npmPrefix "node_modules\\@operatorkit\\dashcli\\dist\\index.js"',
     '    $env:DASH_CLI_SHELL = "1"',
     "    if ($rawArgs -and (Test-Path -LiteralPath $scriptPath)) {",
     '        Invoke-Expression "node$exe `"$scriptPath`" $rawArgs"',
     "    } elseif ($rawArgs) {",
     // Other package managers and systems keep the script elsewhere. Avoid their
     // .ps1 launchers, which drop `--`.
-    "        $cmdSource = (Get-Command dash-cli -CommandType Application | Select-Object -First 1).Source",
+    "        $cmdSource = (Get-Command dashcli -CommandType Application | Select-Object -First 1).Source",
     '        Invoke-Expression "& `"$cmdSource`" $rawArgs"',
     "    } else {",
     "        & $cmdSource",
@@ -16387,7 +16387,7 @@ function getPowerShellWrapper(shortcut) {
   ].join(`
 `);
   return shortcut && (wrapper += `
-Set-Alias -Name ${shortcut} -Value dash-cli
+Set-Alias -Name ${shortcut} -Value dashcli
 `), wrapper;
 }
 function detectShell() {
@@ -16481,7 +16481,7 @@ function parseShellArg(shellArg, usage) {
   let shell = detectShell();
   return console.log(`Detected shell: ${shell}`), shell;
 }
-var SHORTCUT_LINE = /^\s*(?:alias ([\w-]+)=|Set-Alias -Name ([\w-]+) -Value )dash(?:-cli)?\s*$/, OLD_FUNCTION = /^(?:dash\(\)|function dash) \{/m;
+var SHORTCUT_LINE = /^\s*(?:alias ([\w-]+)=|Set-Alias -Name ([\w-]+) -Value )dash(?:-?cli)?\s*$/, OLD_FUNCTION = /^(?:dash\(\)|function dash) \{/m;
 function findCurrentShortcut(configFiles) {
   let current;
   for (let file of configFiles) {
@@ -16616,25 +16616,25 @@ function explainMissingShellFunction() {
 }
 async function runUninstall(shellArg) {
   console.log(`Removing Dash CLI shell integration...
-`), parseShellArg(shellArg, "Usage: dash-cli --uninstall [bash|powershell]") === "bash" ? uninstallBash() : uninstallPowerShell(), console.log(`
+`), parseShellArg(shellArg, "Usage: dashcli --uninstall [bash|powershell]") === "bash" ? uninstallBash() : uninstallPowerShell(), console.log(`
 Done. You can now uninstall the npm package if needed.`);
 }
 
 // src/index.tsx
-var import_jsx_runtime9 = __toESM(require_jsx_runtime(), 1), HELP = `Usage: dash-cli [trigger...]
+var import_jsx_runtime9 = __toESM(require_jsx_runtime(), 1), HELP = `Usage: dashcli [trigger...]
 
-  dash-cli                  Open Dash
-  dash-cli <trigger...>     Run one or more shortcuts
-  dash-cli --setup          Choose your projects folder and shell shortcut
-  dash-cli --uninstall      Remove Dash from your shell profile
-  dash-cli -- <command>     Manage shortcuts (see dash-cli -- help)
-  dash-cli --version        Show the version
+  dashcli                  Open Dash
+  dashcli <trigger...>     Run one or more shortcuts
+  dashcli --setup          Choose your projects folder and shell shortcut
+  dashcli --uninstall      Remove Dash from your shell profile
+  dashcli -- <command>     Manage shortcuts (see dashcli -- help)
+  dashcli --version        Show the version
 
-The shortcut you chose during setup works the same way as dash-cli.`;
+The shortcut you chose during setup works the same way as dashcli.`;
 async function main() {
   let args = process.argv.slice(2), debugMode = args.includes("--debug"), filteredArgs = args.filter((arg) => arg !== "--debug");
   if (initLog(debugMode), log("main() started"), log(`args: ${JSON.stringify(filteredArgs)}`), clearLastCommand(), filteredArgs[0] === "--version" || filteredArgs[0] === "-v") {
-    console.log("1.0.0-beta.1");
+    console.log("1.0.0-beta.2");
     return;
   }
   if (filteredArgs[0] === "--help" || filteredArgs[0] === "-h") {

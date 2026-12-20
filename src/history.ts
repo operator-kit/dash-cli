@@ -72,7 +72,7 @@ export function writeLastCommand(commands: string[]): void {
 
 /**
  * Removes a command file that the shell never picked up, for example after
- * running `dash-cli <trigger>` without the shell function.
+ * running `dashcli <trigger>` without the shell function.
  */
 export function clearLastCommand(): void {
   rmSync(COMMAND_FILE, { force: true });

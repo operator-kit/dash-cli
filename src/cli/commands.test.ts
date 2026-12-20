@@ -8,7 +8,7 @@ let logs: string[] = [];
 let errors: string[] = [];
 
 async function importCli() {
-  home = mkdtempSync(join(tmpdir(), "dash-cli-commands-"));
+  home = mkdtempSync(join(tmpdir(), "dashcli-commands-"));
   vi.resetModules();
   vi.doMock("node:os", async (importOriginal) => ({
     ...(await importOriginal<typeof import("node:os")>()),
@@ -74,7 +74,7 @@ describe("CLI shortcut commands", () => {
     await dispatch([]);
     await dispatch(["help"]);
 
-    expect(logs.join("\n")).toContain("Usage: dash-cli -- <command>");
+    expect(logs.join("\n")).toContain("Usage: dashcli -- <command>");
     expect(logs.join("\n")).toContain("Commands:");
   });
 
@@ -98,7 +98,7 @@ describe("CLI shortcut commands", () => {
     expect(errors.at(-1)).toContain("Unknown command: unknown");
 
     await expect(dispatch(["add"])).rejects.toThrow("exit");
-    expect(errors.at(-1)).toContain("Usage: dash-cli -- add");
+    expect(errors.at(-1)).toContain("Usage: dashcli -- add");
 
     await expect(dispatch(["show", "missing"])).rejects.toThrow("exit");
     expect(errors.at(-1)).toContain("Shortcut not found: missing");

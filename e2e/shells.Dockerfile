@@ -15,7 +15,7 @@ RUN npm install -g /tmp/package.tgz
 # On Windows npm puts the command beside node_modules, and the PowerShell function
 # looks there first. Recreate that layout to test it on Linux too.
 RUN npm install --prefix /winprefix /tmp/package.tgz \
-  && ln -s node_modules/@operatorkit/dash-cli/dist/index.js /winprefix/dash-cli
+  && ln -s node_modules/@operatorkit/dashcli/dist/index.js /winprefix/dashcli
 
 WORKDIR /e2e
 COPY e2e/shells.test.mjs ./

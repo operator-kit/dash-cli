@@ -113,8 +113,8 @@ describe("setup", () => {
     await runSetup(["bash", "--alias"]);
 
     const bashrc = join(home, ".bashrc");
-    expect(readFileSync(bashrc, "utf-8")).toContain("dash-cli");
-    expect(readFileSync(bashrc, "utf-8")).toContain("alias d=dash-cli\n");
+    expect(readFileSync(bashrc, "utf-8")).toContain("dashcli");
+    expect(readFileSync(bashrc, "utf-8")).toContain("alias d=dashcli\n");
     expect(JSON.parse(readFileSync(join(home, ".dash-cli", "settings.json"), "utf-8"))).toMatchObject({
       projectsDir,
     });
@@ -157,7 +157,7 @@ describe("setup", () => {
       ? join(home, "Documents", "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1")
       : join(home, ".config", "powershell", "Microsoft.PowerShell_profile.ps1");
     const profile = readFileSync(profilePath, "utf-8");
-    expect(profile).toContain("function dash-cli");
+    expect(profile).toContain("function dashcli");
     expect(profile).not.toContain("Set-Alias");
     // The function still works with a wrong path, but not as npm installs it.
     const { name } = JSON.parse(readFileSync("package.json", "utf-8"));
@@ -193,7 +193,7 @@ describe("setup", () => {
 
   describe("shortcut question", () => {
     let bashrc: string;
-    const shortcutIn = (file: string) => readFileSync(file, "utf-8").match(/^alias (\S+)=dash-cli$/m)?.[1];
+    const shortcutIn = (file: string) => readFileSync(file, "utf-8").match(/^alias (\S+)=dashcli$/m)?.[1];
 
     async function setup(...replies: string[]) {
       const { mkdirSync } = await import("node:fs");
@@ -207,7 +207,7 @@ describe("setup", () => {
       bashrc = join(home, ".bashrc");
     });
 
-    it.each([["", "d"], ["p", "p"], ["something", "something"], ["none", undefined], ["dash-cli", undefined]])(
+    it.each([["", "d"], ["p", "p"], ["something", "something"], ["none", undefined], ["dashcli", undefined]])(
       "turns %j into %s",
       async (reply, expected) => {
         await setup(reply);
@@ -290,13 +290,18 @@ describe("setup", () => {
       expect(shortcutIn(bashrc)).toBeUndefined();
     });
 
-    it.each([["alias d=dash\n", "d"], ["", "dash"]])("keeps what an early version set up (%j)", async (alias, expected) => {
+    it.each([
+      ["dash", "alias d=dash\n", "d"],
+      ["dash", "", "dash"],
+      ["dash-cli", "alias go=dash-cli\n", "go"],
+      ["dash-cli", "", undefined],
+    ])("keeps what an earlier version set up (%s, %j)", async (name, alias, expected) => {
       const { writeFileSync } = await import("node:fs");
-      writeFileSync(bashrc, `A=1\n\n# Dash CLI: Navigate to projects\ndash() {\n    dash-cli "$@"\n}\n${alias}B=2\n`);
+      writeFileSync(bashrc, `A=1\n\n# Dash CLI: Navigate to projects\n${name}() {\n    command dash-cli "$@"\n}\n${alias}B=2\n`);
       await setup("");
       const content = readFileSync(bashrc, "utf-8");
       expect(shortcutIn(bashrc)).toBe(expected);
-      expect(content).not.toContain("dash() {");
+      expect(content).not.toMatch(/^dash(-cli)?\(\)|command dash-cli|=dash(-cli)?$/m);
       expect(content).toMatch(/^A=1\n\nB=2\n/);
     });
 

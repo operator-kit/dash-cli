@@ -128,10 +128,10 @@ run_tests() {
   local pty=$VM_DIR/node-pty-$NODE_PTY_VERSION.tgz
   [ -f "$pty" ] || curl -fsSL -o "$pty" "https://registry.npmjs.org/node-pty/-/node-pty-$NODE_PTY_VERSION.tgz"
   echo "$NODE_PTY_SHA256  $pty" | sha256sum -c --quiet - || die "checksum mismatch: $pty"
-  docker build -q -f "$REPO/e2e/Dockerfile" --target build -t dash-cli-unit "$REPO" >/dev/null
+  docker build -q -f "$REPO/e2e/Dockerfile" --target build -t dashcli-unit "$REPO" >/dev/null
 
   boot_copy
-  docker run --rm dash-cli-unit cat /tmp/package.tgz > "$RUN_DIR/package.tgz"
+  docker run --rm dashcli-unit cat /tmp/package.tgz > "$RUN_DIR/package.tgz"
   cp "$pty" "$RUN_DIR/node-pty.tgz"
   vm_ssh "mkdir C:\\e2e\\node_modules\\node-pty"
   vm_scp "$RUN_DIR/package.tgz" "$RUN_DIR/node-pty.tgz" "$REPO/e2e/shells.test.mjs" Administrator@127.0.0.1:C:/e2e/

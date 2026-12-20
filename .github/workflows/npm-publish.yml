@@ -75,14 +75,14 @@ jobs:
         run: |
           set -euo pipefail
           npm pack
-          npm install -g ./operatorkit-dash-cli-*.tgz
-          test "$(dash-cli --version)" = "$(node -p 'require("./package.json").version')"
+          npm install -g ./operatorkit-dashcli-*.tgz
+          test "$(dashcli --version)" = "$(node -p 'require("./package.json").version')"
 
       - name: Keep the package for publishing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package
-          path: operatorkit-dash-cli-*.tgz
+          path: operatorkit-dashcli-*.tgz
           if-no-files-found: error
 
   test:
@@ -117,4 +117,4 @@ jobs:
       - name: Publish to npm
         env:
           DIST_TAG: ${{ needs.pack.outputs.dist_tag }}
-        run: npm publish ./operatorkit-dash-cli-*.tgz --access public --tag "$DIST_TAG"
+        run: npm publish ./operatorkit-dashcli-*.tgz --access public --tag "$DIST_TAG"

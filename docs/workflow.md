@@ -1,7 +1,7 @@
 # Project workflow
 
 This document describes the intended branch, CI, and release workflow for
-maintainers of `dash-cli`.
+maintainers of `dashcli`.
 
 ## Branch model
 
@@ -60,7 +60,7 @@ All runtime libraries are bundled into `dist/index.js`, so they belong in
 never loaded.
 
 `npm run test:e2e` packs the repository, installs the tarball globally in a clean
-Docker image, and exercises the installed `dash-cli` binary against an isolated `$HOME`. The e2e suite focuses
+Docker image, and exercises the installed `dashcli` binary against an isolated `$HOME`. The e2e suite focuses
 on command-line routes that do not launch the TUI, including shortcut CRUD,
 direct trigger execution, setup, and uninstall behavior. CI runs it on Node 20,
 22 and the pinned 24 release, matching the `engines` range.
@@ -92,7 +92,7 @@ npm run test:e2e
 
 The Docker flow builds and packs with the Node.js version pinned in the e2e
 Dockerfile, then installs the tarball in a second image and verifies the real
-`dash-cli` entrypoint. Set the `NODE_VERSION` build argument to install and run it
+`dashcli` entrypoint. Set the `NODE_VERSION` build argument to install and run it
 on another version. It sets `HOME=/tmp/dash-home` inside the container so config files,
 shortcuts, history, debug logs, shell profile edits, and `last-command` writes
 cannot touch the host machine.
@@ -104,7 +104,7 @@ tests alone.
 
 ## Shell integration tests
 
-`npm run test:shells` covers the functions that `dash-cli --setup` adds to a
+`npm run test:shells` covers the functions that `dashcli --setup` adds to a
 shell profile. It installs the packed tarball in a container, runs setup, then
 loads the resulting profile in real bash, zsh and PowerShell 7 shells. The tests
 check that the shell changes directory, that arguments survive, that the project
@@ -197,7 +197,7 @@ come from any branch. Tick "Set as a pre-release" on GitHub. They are published
 under npm's `beta` tag, so only people who ask for them get them:
 
 ```sh
-npm install -g @operatorkit/dash-cli@beta
+npm install -g @operatorkit/dashcli@beta
 ```
 
 ### npm setup
@@ -210,7 +210,7 @@ After that, someone who can publish the package sets it up once, with npm 11.15 
 newer and two-factor authentication:
 
 ```sh
-npm trust github @operatorkit/dash-cli --file npm-publish.yml --repo operator-kit/dash-cli --allow-publish
+npm trust github @operatorkit/dashcli --file npm-publish.yml --repo operator-kit/dashcli --allow-publish
 ```
 
 Do this shortly before a release, because npm drops a new setup that isn't used
