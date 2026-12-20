@@ -10545,9 +10545,8 @@ var ESC = "\x1B[", OSC = "\x1B]", BEL = "\x07", SEP = ";", isTerminalApp = !isBr
   setCwd: (cwd2 = cwdFunction()) => wrapOsc(`${OSC}9;9;${cwd2}${BEL}`)
 }, setCwd = (cwd2 = cwdFunction()) => iTerm.setCwd(cwd2) + ConEmu.setCwd(cwd2);
 
-// node_modules/is-in-ci/index.js
-import { env } from "process";
-var isInCi = env.CI !== "0" && env.CI !== "false" && ("CI" in env || "CONTINUOUS_INTEGRATION" in env || Object.keys(env).some((key) => key.startsWith("CI_"))), is_in_ci_default = isInCi;
+// stub-ci:is-in-ci
+var is_in_ci_default = !1;
 
 // node_modules/auto-bind/index.js
 var getAllProperties = (object) => {
@@ -12632,11 +12631,11 @@ function hasFlag(flag, argv = globalThis.Deno ? globalThis.Deno.args : process4.
   let prefix = flag.startsWith("-") ? "" : flag.length === 1 ? "-" : "--", position = argv.indexOf(prefix + flag), terminatorPosition = argv.indexOf("--");
   return position !== -1 && (terminatorPosition === -1 || position < terminatorPosition);
 }
-var { env: env2 } = process4, flagForceColor;
+var { env } = process4, flagForceColor;
 hasFlag("no-color") || hasFlag("no-colors") || hasFlag("color=false") || hasFlag("color=never") ? flagForceColor = 0 : (hasFlag("color") || hasFlag("colors") || hasFlag("color=true") || hasFlag("color=always")) && (flagForceColor = 1);
 function envForceColor() {
-  if ("FORCE_COLOR" in env2)
-    return env2.FORCE_COLOR === "true" ? 1 : env2.FORCE_COLOR === "false" ? 0 : env2.FORCE_COLOR.length === 0 ? 1 : Math.min(Number.parseInt(env2.FORCE_COLOR, 10), 3);
+  if ("FORCE_COLOR" in env)
+    return env.FORCE_COLOR === "true" ? 1 : env.FORCE_COLOR === "false" ? 0 : env.FORCE_COLOR.length === 0 ? 1 : Math.min(Number.parseInt(env.FORCE_COLOR, 10), 3);
 }
 function translateLevel(level) {
   return level === 0 ? !1 : {
@@ -12658,33 +12657,33 @@ function _supportsColor(haveStream, { streamIsTTY, sniffFlags = !0 } = {}) {
     if (hasFlag("color=256"))
       return 2;
   }
-  if ("TF_BUILD" in env2 && "AGENT_NAME" in env2)
+  if ("TF_BUILD" in env && "AGENT_NAME" in env)
     return 1;
   if (haveStream && !streamIsTTY && forceColor === void 0)
     return 0;
   let min = forceColor || 0;
-  if (env2.TERM === "dumb")
+  if (env.TERM === "dumb")
     return min;
   if (process4.platform === "win32") {
     let osRelease = os2.release().split(".");
     return Number(osRelease[0]) >= 10 && Number(osRelease[2]) >= 10586 ? Number(osRelease[2]) >= 14931 ? 3 : 2 : 1;
   }
-  if ("CI" in env2)
-    return ["GITHUB_ACTIONS", "GITEA_ACTIONS", "CIRCLECI"].some((key) => key in env2) ? 3 : ["TRAVIS", "APPVEYOR", "GITLAB_CI", "BUILDKITE", "DRONE"].some((sign) => sign in env2) || env2.CI_NAME === "codeship" ? 1 : min;
-  if ("TEAMCITY_VERSION" in env2)
-    return /^(9\.(0*[1-9]\d*)\.|\d{2,}\.)/.test(env2.TEAMCITY_VERSION) ? 1 : 0;
-  if (env2.COLORTERM === "truecolor" || env2.TERM === "xterm-kitty" || env2.TERM === "xterm-ghostty" || env2.TERM === "wezterm")
+  if ("CI" in env)
+    return ["GITHUB_ACTIONS", "GITEA_ACTIONS", "CIRCLECI"].some((key) => key in env) ? 3 : ["TRAVIS", "APPVEYOR", "GITLAB_CI", "BUILDKITE", "DRONE"].some((sign) => sign in env) || env.CI_NAME === "codeship" ? 1 : min;
+  if ("TEAMCITY_VERSION" in env)
+    return /^(9\.(0*[1-9]\d*)\.|\d{2,}\.)/.test(env.TEAMCITY_VERSION) ? 1 : 0;
+  if (env.COLORTERM === "truecolor" || env.TERM === "xterm-kitty" || env.TERM === "xterm-ghostty" || env.TERM === "wezterm")
     return 3;
-  if ("TERM_PROGRAM" in env2) {
-    let version = Number.parseInt((env2.TERM_PROGRAM_VERSION || "").split(".")[0], 10);
-    switch (env2.TERM_PROGRAM) {
+  if ("TERM_PROGRAM" in env) {
+    let version = Number.parseInt((env.TERM_PROGRAM_VERSION || "").split(".")[0], 10);
+    switch (env.TERM_PROGRAM) {
       case "iTerm.app":
         return version >= 3 ? 3 : 2;
       case "Apple_Terminal":
         return 2;
     }
   }
-  return /-256(color)?$/i.test(env2.TERM) ? 2 : /^screen|^xterm|^vt100|^vt220|^rxvt|color|ansi|cygwin|linux/i.test(env2.TERM) || "COLORTERM" in env2 ? 1 : min;
+  return /-256(color)?$/i.test(env.TERM) ? 2 : /^screen|^xterm|^vt100|^vt220|^rxvt|color|ansi|cygwin|linux/i.test(env.TERM) || "COLORTERM" in env ? 1 : min;
 }
 function createSupportsColor(stream, options = {}) {
   let level = _supportsColor(stream, {
@@ -16442,12 +16441,15 @@ function getProfilesIn(docsDir) {
     join8(docsDir, "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1")
   ];
 }
-function getCallingPowerShellFolder() {
-  let modulePaths = (process.env.PSModulePath ?? "").split(";");
-  if (modulePaths.some((p) => /[\\/]PowerShell[\\/]Modules[\\/]?$/i.test(p)))
-    return "PowerShell";
-  let programFiles = (process.env.ProgramFiles ?? "C:\\Program Files").toLowerCase(), isUserFolder = (p) => /[\\/]WindowsPowerShell[\\/]Modules[\\/]?$/i.test(p) && !p.toLowerCase().startsWith(programFiles);
-  return modulePaths.some(isUserFolder) ? "WindowsPowerShell" : null;
+function getCallingPowerShellFolder(modulePath = process.env.PSModulePath ?? "", programFiles = process.env.ProgramFiles ?? "C:\\Program Files") {
+  for (let entry of modulePath.split(";")) {
+    let path2 = entry.toLowerCase().replace(/[\\/]+$/, "");
+    if (!(path2.startsWith(programFiles.toLowerCase()) && path2 !== `${programFiles.toLowerCase()}\\powershell\\modules`)) {
+      if (path2.endsWith("\\windowspowershell\\modules")) return "WindowsPowerShell";
+      if (path2.endsWith("\\powershell\\modules")) return "PowerShell";
+    }
+  }
+  return null;
 }
 function getPowerShellProfilesWithDash() {
   return getPowerShellProfileCandidates().filter((profilePath) => existsSync8(profilePath) && readFileSync7(profilePath, "utf-8").includes("# Dash CLI:"));

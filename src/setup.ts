@@ -329,17 +329,21 @@ function getProfilesIn(docsDir: string): string[] {
  * Windows PowerShell 5.1 and PowerShell 7 use different profile folders. Each adds
  * its own module folders to PSModulePath, which shows which one started us.
  */
-function getCallingPowerShellFolder(): string | null {
-  const modulePaths = (process.env.PSModulePath ?? "").split(";");
-  if (modulePaths.some((p) => /[\\/]PowerShell[\\/]Modules[\\/]?$/i.test(p))) {
-    return "PowerShell";
+export function getCallingPowerShellFolder(
+  modulePath = process.env.PSModulePath ?? "",
+  programFiles = process.env.ProgramFiles ?? "C:\\Program Files"
+): "PowerShell" | "WindowsPowerShell" | null {
+  // Each version puts its own folders first, ahead of any that were already there.
+  for (const entry of modulePath.split(";")) {
+    const path = entry.toLowerCase().replace(/[\\/]+$/, "");
+    const shared = path.startsWith(programFiles.toLowerCase());
+    // Program Files always has a WindowsPowerShell entry, and other software, such
+    // as SQL Server, adds folders that end in PowerShell\Modules.
+    if (shared && path !== `${programFiles.toLowerCase()}\\powershell\\modules`) continue;
+    if (path.endsWith("\\windowspowershell\\modules")) return "WindowsPowerShell";
+    if (path.endsWith("\\powershell\\modules")) return "PowerShell";
   }
-
-  // The Program Files entry is always set, so look for the user's own folder.
-  const programFiles = (process.env.ProgramFiles ?? "C:\\Program Files").toLowerCase();
-  const isUserFolder = (p: string) =>
-    /[\\/]WindowsPowerShell[\\/]Modules[\\/]?$/i.test(p) && !p.toLowerCase().startsWith(programFiles);
-  return modulePaths.some(isUserFolder) ? "WindowsPowerShell" : null;
+  return null;
 }
 
 function getPowerShellProfilesWithDash(): string[] {
