@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// What version 1.0.0 wrote to PowerShell profiles.
-const POWERSHELL_BLOCK_1_0_0 = String.raw`
+// What Dash wrote to PowerShell profiles before it was on npm.
+const OLD_POWERSHELL_BLOCK = String.raw`
 # Dash CLI: Navigate to projects
 function dash {
     $rawLine = $MyInvocation.Line
@@ -177,7 +177,7 @@ describe("setup", () => {
       : join(home, ".config", "powershell", "Microsoft.PowerShell_profile.ps1");
     mkdirSync(projectsDir);
     mkdirSync(dirname(profilePath), { recursive: true });
-    writeFileSync(profilePath, `$before = 1\n${POWERSHELL_BLOCK_1_0_0}$after = 1\n`);
+    writeFileSync(profilePath, `$before = 1\n${OLD_POWERSHELL_BLOCK}$after = 1\n`);
     answers = [projectsDir];
     const { runSetup } = await importSetup();
 
