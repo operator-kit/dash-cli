@@ -113,7 +113,31 @@ as a regression in the change, not as a reason to update the test. Tests under
 `todo`, so they don't fail the run. Remove the mark when fixing one.
 
 The container recreates npm's Windows folder layout for PowerShell, but it is
-still Linux. It doesn't cover Windows PowerShell 5.1, Git Bash, macOS or WSL.
+still Linux. Use the Windows VM below for real Windows shells. macOS and WSL
+aren't covered yet.
+
+## Windows test VM
+
+`npm run test:windows` runs the same shell tests in Windows PowerShell 5.1,
+PowerShell 7 and Git Bash, inside a local Windows Server VM. It needs Linux with
+KVM, `qemu-system-x86_64`, `genisoimage` and Docker. Build the VM once:
+
+```sh
+export DASH_WINDOWS_VM_DIR=/path/with/space  # default: ~/.cache/dash-windows-vm
+e2e/windows/vm.sh build
+```
+
+Building downloads about 6 GB and accepts Microsoft's evaluation terms for Windows
+Server 2025. The evaluation lasts 180 days. To renew it, delete `base.qcow2` and
+build again.
+
+Each test run boots a throwaway copy of the disk, so runs always start clean. Test
+runs have no network access apart from SSH, which only listens on `127.0.0.1`. Use
+`e2e/windows/vm.sh shell` to open a PowerShell prompt in a throwaway copy.
+
+On Windows the tests overwrite the user's shell profiles and Dash settings. They
+refuse to start unless `DASH_TEST_DISPOSABLE=1` is set, so only set it on a
+machine that can be thrown away.
 
 ## Testing without touching your machine
 
