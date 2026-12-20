@@ -16634,7 +16634,7 @@ The shortcut you chose during setup works the same way as dashcli.`;
 async function main() {
   let args = process.argv.slice(2), debugMode = args.includes("--debug"), filteredArgs = args.filter((arg) => arg !== "--debug");
   if (initLog(debugMode), log("main() started"), log(`args: ${JSON.stringify(filteredArgs)}`), clearLastCommand(), filteredArgs[0] === "--version" || filteredArgs[0] === "-v") {
-    console.log("1.0.0-beta.2");
+    console.log("1.0.0");
     return;
   }
   if (filteredArgs[0] === "--help" || filteredArgs[0] === "-h") {
