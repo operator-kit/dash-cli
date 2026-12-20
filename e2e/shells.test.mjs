@@ -1,18 +1,19 @@
 // Baseline for the shell functions that `dash-cli --setup` installs. Each test
 // runs a real shell that loads its own profile.
 //
-// On Linux every test gets its own home folder, inside Docker (see
-// shells.Dockerfile). Windows finds profiles through the user's real Documents
+// On Linux and macOS every test gets its own home folder. Locally, run them in
+// Docker (see shells.Dockerfile). Windows finds profiles through the user's real Documents
 // folder, so there the tests overwrite real profiles and Dash settings. They only
 // run when DASH_TEST_DISPOSABLE=1 says the machine can be thrown away.
 import assert from "node:assert/strict";
 import { execSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
 const WINDOWS = process.platform === "win32";
+const MACOS = process.platform === "darwin";
 const UP = "\x1b[A";
 const DOWN = "\x1b[B";
 if (WINDOWS && process.env.DASH_TEST_DISPOSABLE !== "1") {
@@ -24,7 +25,7 @@ const CLI = join(execSync("npm root -g", { encoding: "utf8" }).trim(), "@operato
 const bash = {
   setupArg: "bash",
   profile: ".bashrc",
-  argv: (script) => ["bash", "-ic", script],
+  argv: (script) => ["/bin/bash", "-ic", script], // On macOS this is version 3.2
   pwdTo: (file) => `pwd > "${file}"`,
   pipe: (text, command) => `echo '${text}' | ${command}`,
   passThrough: "cat",
@@ -73,18 +74,22 @@ const SHELLS = WINDOWS
       zsh: {
         ...bash,
         profile: ".zshrc",
-        env: { SHELL: "/usr/bin/zsh" },
+        env: { SHELL: MACOS ? "/bin/zsh" : "/usr/bin/zsh" },
         argv: (script) => ["zsh", "-ic", script],
       },
       "PowerShell 7": { ...powershell, env: { SHELL: "/bin/bash" } },
-      "PowerShell 7, npm's Windows layout": {
-        ...powershell,
-        env: { SHELL: "/bin/bash", PATH: `/winprefix:${process.env.PATH}` },
-      },
+      // shells.Dockerfile creates this folder.
+      ...(existsSync("/winprefix") && {
+        "PowerShell 7, npm's Windows layout": {
+          ...powershell,
+          env: { SHELL: "/bin/bash", PATH: `/winprefix:${process.env.PATH}` },
+        },
+      }),
     };
 
-// Starts a command in a pseudo-terminal. Linux has `script`; Windows needs a
-// native module, which vm.sh puts beside this file.
+// Starts a command in a pseudo-terminal. Linux has `script`. The macOS version
+// only works from a terminal, so use Python there. Windows needs a native module,
+// which vm.sh and CI put beside this file.
 async function startInTerminal([file, ...args], { env, cwd }) {
   if (WINDOWS) {
     const { default: pty } = await import("node-pty");
@@ -96,8 +101,14 @@ async function startInTerminal([file, ...args], { env, cwd }) {
       kill: () => terminal.kill(),
     };
   }
+  if (MACOS) {
+    return wrapChild(spawn("python3", ["-c", "import pty, sys; pty.spawn(sys.argv[1:])", file, ...args], { env, cwd }));
+  }
   const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
-  const child = spawn("script", ["-qec", [file, ...args].map(quote).join(" "), "/dev/null"], { env, cwd });
+  return wrapChild(spawn("script", ["-qec", [file, ...args].map(quote).join(" "), "/dev/null"], { env, cwd }));
+}
+
+function wrapChild(child) {
   return {
     onData: (callback) => child.stdout.on("data", (chunk) => callback(String(chunk))),
     onExit: (callback) => child.on("close", callback),
@@ -158,7 +169,7 @@ for (const [name, shell] of Object.entries(SHELLS)) {
     };
 
     beforeEach(() => {
-      home = WINDOWS ? homedir() : mkdtempSync("/tmp/dash-shell-");
+      home = WINDOWS ? homedir() : realpathSync(mkdtempSync("/tmp/dash-shell-"));
       if (WINDOWS) clean();
       projects = join(home, "dash-projects");
       out = join(home, "pwd.txt");
