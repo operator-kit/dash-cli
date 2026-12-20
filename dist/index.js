@@ -15519,8 +15519,8 @@ function detectWSL() {
   }
   return log(`detectWSL: isWSL=${isWSL}`), isWSL;
 }
-function toNativePath(windowsPath) {
-  if (!detectWSL()) return windowsPath;
+function toNativePath(windowsPath, inWSL = detectWSL()) {
+  if (!inWSL) return windowsPath;
   let match = windowsPath.match(/^([a-zA-Z]):[/\\](.*)$/);
   if (match) {
     let drive = match[1].toLowerCase(), rest = match[2].replace(/\\/g, "/"), wslPath = `/mnt/${drive}/${rest}`;
@@ -15961,7 +15961,10 @@ function App2({ initialSettings, recentEntries: initialRecentEntries, shortcutEn
       setSelectedKey(items[newIndex]?.selectionKey ?? null), adjustScroll(newIndex);
       return;
     }
-    input && input.length === 1 && !key.ctrl && !key.meta && input.charCodeAt(0) >= 32 && setSearchTerm((prev) => prev + input);
+    if (input && !key.ctrl && !key.meta && !/^\[[\d;<?]*[A-Za-z~]$/.test(input)) {
+      let text = input.replace(/[\x00-\x1f\x7f]/g, "");
+      text && setSearchTerm((prev) => prev + text);
+    }
   });
   let maxScroll = Math.max(0, items.length - settings.visibleRows), clampedScrollOffset = Math.min(scrollOffset, maxScroll), visibleItems = items.slice(clampedScrollOffset, clampedScrollOffset + settings.visibleRows), hasMoreAbove = clampedScrollOffset > 0, hasMoreBelow = clampedScrollOffset + settings.visibleRows < items.length, TabBar = () => {
     let tabs = TAB_LABELS.map((label, idx) => ({ label, isActive: idx === currentTab }));
@@ -16275,7 +16278,7 @@ function backupFile(filePath) {
   return copyFileSync(filePath, backupPath), backupPath;
 }
 function resolveTypedPath(typed) {
-  return resolve2(typed.replace(/^~(?=$|[\\/])/, homedir7()));
+  return resolve2(toNativePath(typed.replace(/^~(?=$|[\\/])/, homedir7())));
 }
 async function askForProjectsDir(prompt, savedPath) {
   let defaultPath = savedPath || process.cwd();

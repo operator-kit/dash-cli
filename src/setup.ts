@@ -13,6 +13,7 @@ import { getCommandFile } from "./history.js";
 import { Prompt, PromptClosedError } from "./prompt.js";
 import type { MenuItem } from "./components/Menu.js";
 import { askText, canShowMenu, showMenu } from "./menu.js";
+import { toNativePath } from "./scanner.js";
 import { loadSettings, saveSettings } from "./settings.js";
 
 const COMMAND_FILE = getCommandFile();
@@ -47,7 +48,7 @@ function backupFile(filePath: string): string | null {
  * Resolve a typed path, accepting ~ for the home folder
  */
 function resolveTypedPath(typed: string): string {
-  return resolve(typed.replace(/^~(?=$|[\\/])/, homedir()));
+  return resolve(toNativePath(typed.replace(/^~(?=$|[\\/])/, homedir())));
 }
 
 /**

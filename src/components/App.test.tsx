@@ -135,6 +135,19 @@ describe("App", () => {
     app.cleanup();
   });
 
+  it("searches for characters that arrive together, but not for key codes", async () => {
+    mocks.loadCacheAsync.mockResolvedValue(null);
+    mocks.scanProjectsAsync.mockResolvedValue(projects);
+
+    const { app } = renderApp({ shortcutEntries: [], recentEntries: [] });
+
+    await waitForOutput(app, "alpha");
+    await app.input("\x1b[13;2u");
+    await app.input("gro");
+    await waitForOutput(app, "  gro▌");
+    app.cleanup();
+  });
+
   it("explains an empty list once scanning has finished", async () => {
     let finishScan: (found: Project[]) => void = () => undefined;
     mocks.loadCacheAsync.mockResolvedValue([]);
