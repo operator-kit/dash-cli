@@ -1,11 +1,23 @@
+import { existsSync } from "node:fs";
 import React from "react";
 import { render } from "ink";
 import { App } from "./components/App.js";
-import { getRecentAsync, addRecent, clearLastCommand, writeLastCommand } from "./history.js";
+import { getRecentAsync, addRecent, clearLastCommand, getCommandFile, writeLastCommand } from "./history.js";
 import { getShortcutsAsync, getShortcutByTriggerAsync, generateCommand } from "./shortcuts.js";
-import { loadSettingsAsync, saveSettings } from "./settings.js";
-import { runSetup, runUninstall } from "./setup.js";
+import { hasSettings, loadSettingsAsync, saveSettings } from "./settings.js";
+import { explainMissingShellFunction, runSetup, runUninstall } from "./setup.js";
 import { initLog, log } from "./logger.js";
+
+const HELP = `Usage: dash-cli [trigger...]
+
+  dash-cli                  Open Dash
+  dash-cli <trigger...>     Run one or more shortcuts
+  dash-cli --setup          Choose your projects folder and shell shortcut
+  dash-cli --uninstall      Remove Dash from your shell profile
+  dash-cli -- <command>     Manage shortcuts (see dash-cli -- help)
+  dash-cli --version        Show the version
+
+The shortcut you chose during setup works the same way as dash-cli.`;
 
 async function main() {
   const args = process.argv.slice(2);
@@ -21,6 +33,15 @@ async function main() {
   // Anything still here is from an earlier run, and would run after this one.
   clearLastCommand();
 
+  if (filteredArgs[0] === "--version" || filteredArgs[0] === "-v") {
+    console.log(process.env.DASH_CLI_VERSION);
+    return;
+  }
+  if (filteredArgs[0] === "--help" || filteredArgs[0] === "-h") {
+    console.log(HELP);
+    return;
+  }
+
   // Handle CLI API via -- separator
   const separatorIndex = filteredArgs.indexOf("--");
   if (separatorIndex !== -1) {
@@ -33,7 +54,7 @@ async function main() {
   // Handle --setup command
   if (filteredArgs[0] === "--setup") {
     log("running setup");
-    await runSetup(filteredArgs[1], filteredArgs[2]);
+    await runSetup(filteredArgs.slice(1));
     return;
   }
 
@@ -61,6 +82,14 @@ async function main() {
     }
 
     writeLastCommand(allCommands);
+    explainMissingShellFunction();
+    return;
+  }
+
+  // First run: set up instead of opening an empty list
+  if (!hasSettings() && process.stdin.isTTY) {
+    log("no settings, running setup");
+    await runSetup();
     return;
   }
 
@@ -104,6 +133,10 @@ async function main() {
   if (selectedPath && selectedDisplayName) {
     addRecent(selectedPath, selectedDisplayName);
     writeLastCommand(generateCommand(selectedPath));
+  }
+  // Choosing a saved shortcut writes the command file from inside the app
+  if (existsSync(getCommandFile())) {
+    explainMissingShellFunction();
   }
 }
 
