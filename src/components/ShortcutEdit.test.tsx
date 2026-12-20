@@ -9,7 +9,7 @@ const updateShortcut = vi.fn((id: string, updates: Partial<Shortcut>) => ({
   ...updates,
   id,
 }));
-const validateTrigger = vi.fn(() => ({ valid: true }));
+const validateTrigger = vi.fn((): { valid: boolean; error?: string } => ({ valid: true }));
 
 vi.mock("../shortcuts.js", () => ({
   updateShortcut: (...args: Parameters<typeof updateShortcut>) => updateShortcut(...args),

@@ -11,17 +11,28 @@ A speedy little shortcut manager for your terminal.
 - Recent projects shown at top
 - Nested project drill-down navigation
 - Configurable via settings screen
-- Works with Bash and PowerShell
+- Works with Bash, Zsh, PowerShell and Git Bash on Linux, macOS and Windows
 - CLI and GUI interface for managing shortcuts
 
 ## Quick Start
 
+You need Node.js 20 or newer.
+
 ```bash
-npm install -g .
-dash-cli --setup
-# Restart terminal, then:
-dash
+npm install -g @operatorkit/dashcli
+dashcli
 ```
+
+The first run asks where your projects are and what you'd like to type to open
+Dash. The default is `d`, but you can choose any name. Then open a new terminal:
+
+```bash
+d
+```
+
+Dash lists the Git repositories inside your projects folder.
+
+The examples below use `d`. The full command, `dashcli`, always works too.
 
 ## Shortcuts
 
@@ -30,9 +41,9 @@ dash
 Jump directly to a shortcut by its trigger:
 
 ```bash
-dash myproj     # Run shortcut with trigger "myproj"
-dash 1          # Run shortcut with trigger "1"
-d work          # Same thing, using the 'd' alias
+d myproj          # Run shortcut with trigger "myproj"
+d 1               # Run shortcut with trigger "1"
+dashcli work      # Same thing, using the full command
 ```
 
 ### Chaining Shortcuts
@@ -40,9 +51,9 @@ d work          # Same thing, using the 'd' alias
 Chain multiple shortcuts together - commands run in sequence:
 
 ```bash
-dash 1 claude       # cd to project, then run claude
-dash work code      # cd to work project, then open VS Code
-dash proj test run  # Chain three shortcuts together
+d 1 claude       # cd to project, then run claude
+d work code      # cd to work project, then open VS Code
+d proj test run  # Chain three shortcuts together
 ```
 
 If any trigger in the chain doesn't exist, you'll get an error.
@@ -71,7 +82,7 @@ Commands:
 Press `Ctrl+T` on any project or recent item to quickly add it as a shortcut. This creates a shortcut with:
 - Name: the project path
 - Trigger: next available number (1, 2, 3...)
-- Command: `cd "/path/to/project"`
+- Command: `cd '/path/to/project'`
 
 To delete a shortcut, select it in the Shortcuts section and press `Ctrl+D` (confirm with y/n).
 
@@ -121,63 +132,75 @@ Press `Tab` twice from Projects to reach settings, or edit `~/.dash-cli/settings
 
 ## Installation
 
-### Prerequisites
-- Node.js 24.13.0 for development and CI (see `.nvmrc`)
+### Install or Update
 
-### Install
 ```bash
-cd D:\projects\cli-explorer
-npm install
-npm run build
-npm link
+npm install -g @operatorkit/dashcli
 ```
+
+If you installed Dash from this repository before it was on npm, it was called
+`dash-cli`. Run `npm uninstall -g dash-cli`, install the new one, then run
+`dashcli --setup`. Your shortcuts and settings are kept.
 
 ### Shell Setup
+
+Setup runs the first time you start Dash. Run it again to change your projects
+folder or shortcut:
+
 ```bash
-dash-cli --setup                    # Auto-detect shell
-dash-cli --setup bash               # Git Bash
-dash-cli --setup powershell         # PowerShell
-dash-cli --setup --alias            # Add 'd' shortcut
-dash-cli --setup bash --alias       # Bash with 'd' shortcut
+dashcli --setup                    # Detect your shell and ask
+dashcli --setup bash               # Bash, Zsh or Git Bash
+dashcli --setup powershell         # PowerShell
+dashcli --setup --shortcut p       # Use 'p' without asking
+dashcli --setup --no-shortcut      # Only use 'dashcli'
 ```
 
-To remove the `dash` function and optional `d` alias later, run the uninstall command before removing the npm package:
+Setup adds a small function to your shell profile, because a program can't change
+its terminal's folder by itself. It makes a backup of the profile first. If the
+shortcut you choose is already taken by another command, setup asks before using
+it.
+
+To remove Dash from your shell profile, run the uninstall command before removing
+the npm package:
 
 ```bash
-dash-cli --uninstall                # Auto-detect shell
-dash-cli --uninstall bash           # Git Bash
-dash-cli --uninstall powershell     # PowerShell
-npm uninstall -g dash-cli
+dashcli --uninstall                # Detect your shell
+dashcli --uninstall bash           # Bash, Zsh or Git Bash
+dashcli --uninstall powershell     # PowerShell
+npm uninstall -g @operatorkit/dashcli
 ```
 
 ## CLI Options
 
 ```bash
-dash-cli --setup [shell] [--alias]  # Configure shell integration
-dash-cli --uninstall [shell]        # Remove shell integration
-dash-cli --debug                     # Enable debug logging
-dash proj                            # Run shortcut "proj"
-dash 1 claude                        # Chain shortcuts together
+dashcli --setup [shell]              # Choose your projects folder and shortcut
+dashcli --uninstall [shell]          # Remove shell integration
+dashcli --debug                      # Enable debug logging
+d proj                               # Run shortcut "proj"
+d 1 claude                           # Chain shortcuts together
 ```
 
 | Flag | Description |
 |------|-------------|
 | `--setup` | Configure shell integration (bash/powershell) |
 | `--uninstall` | Remove shell integration from your profile |
-| `--alias` | Add 'd' shortcut during setup |
+| `--shortcut <name>` | Set the shortcut during setup without asking |
+| `--no-shortcut` | Set up without a shortcut |
+| `--version` | Show the version |
+| `--help` | Show usage |
 | `--debug` | Enable debug logging to `~/.dash-cli/debug.log` |
 | `[triggers...]` | Run one or more shortcuts by trigger |
 
 ## CLI Shortcut Management
 
-Manage shortcuts from the command line using `dash-cli -- <command>`. The `--` separator distinguishes CLI commands from trigger execution.
+Manage shortcuts from the command line using `dashcli -- <command>`. The `--` separator distinguishes CLI commands from trigger execution.
 
 ### Commands
 
 #### `add` - Add a new shortcut
 
 ```bash
-dash-cli -- add <trigger> <command...> [--name "Name"] [--case-sensitive]
+dashcli -- add <trigger> <command...> [--name "Name"] [--case-sensitive]
 ```
 
 | Argument/Flag | Required | Description |
@@ -190,22 +213,22 @@ dash-cli -- add <trigger> <command...> [--name "Name"] [--case-sensitive]
 
 ```bash
 # Basic usage (name auto-set to trigger)
-dash-cli -- add proj "cd /projects/myproj"
+dashcli -- add proj "cd /projects/myproj"
 
 # Multiple commands
-dash-cli -- add proj "cd /projects/myproj" "code ."
+dashcli -- add proj "cd /projects/myproj" "code ."
 
 # With custom name
-dash-cli -- add proj "cd /projects/myproj" --name "My Project"
+dashcli -- add proj "cd /projects/myproj" --name "My Project"
 
 # Case-sensitive trigger
-dash-cli -- add Proj "cd /projects/myproj" --case-sensitive
+dashcli -- add Proj "cd /projects/myproj" --case-sensitive
 ```
 
 #### `list` - List all shortcuts
 
 ```bash
-dash-cli -- list [--json]
+dashcli -- list [--json]
 ```
 
 | Flag | Description |
@@ -214,10 +237,10 @@ dash-cli -- list [--json]
 
 ```bash
 # Human-readable table
-dash-cli -- list
+dashcli -- list
 
 # JSON output
-dash-cli -- list --json
+dashcli -- list --json
 ```
 
 Output example:
@@ -230,7 +253,7 @@ Shortcuts:
 #### `show` - Show shortcut details
 
 ```bash
-dash-cli -- show <trigger> [--json]
+dashcli -- show <trigger> [--json]
 ```
 
 | Argument/Flag | Required | Description |
@@ -239,7 +262,7 @@ dash-cli -- show <trigger> [--json]
 | `--json` | No | Output as JSON |
 
 ```bash
-dash-cli -- show proj
+dashcli -- show proj
 ```
 
 Output example:
@@ -255,7 +278,7 @@ Output example:
 #### `edit` - Edit an existing shortcut
 
 ```bash
-dash-cli -- edit <trigger> [--name "Name"] [--trigger new] [--command "cmd"] [--case-sensitive] [--json]
+dashcli -- edit <trigger> [--name "Name"] [--trigger new] [--command "cmd"] [--case-sensitive] [--json]
 ```
 
 | Argument/Flag | Required | Description |
@@ -269,28 +292,28 @@ dash-cli -- edit <trigger> [--name "Name"] [--trigger new] [--command "cmd"] [--
 
 ```bash
 # Change name
-dash-cli -- edit proj --name "My Awesome Project"
+dashcli -- edit proj --name "My Awesome Project"
 
 # Change trigger
-dash-cli -- edit proj --trigger myproj
+dashcli -- edit proj --trigger myproj
 
 # Replace commands
-dash-cli -- edit proj --command "cd /new/path"
+dashcli -- edit proj --command "cd /new/path"
 
 # Multiple commands (comma-separated)
-dash-cli -- edit proj --command "cd /path,code ."
+dashcli -- edit proj --command "cd /path,code ."
 
 # Make case-sensitive
-dash-cli -- edit proj --case-sensitive
+dashcli -- edit proj --case-sensitive
 
 # Multiple changes at once
-dash-cli -- edit proj --name "New Name" --trigger newproj --case-sensitive
+dashcli -- edit proj --name "New Name" --trigger newproj --case-sensitive
 ```
 
 #### `rm` - Remove a shortcut
 
 ```bash
-dash-cli -- rm <trigger> [--json]
+dashcli -- rm <trigger> [--json]
 ```
 
 | Argument/Flag | Required | Description |
@@ -299,14 +322,14 @@ dash-cli -- rm <trigger> [--json]
 | `--json` | No | Output as JSON |
 
 ```bash
-dash-cli -- rm proj
+dashcli -- rm proj
 ```
 
 #### `help` - Show usage
 
 ```bash
-dash-cli -- help
-dash-cli --        # Also shows help when no command given
+dashcli -- help
+dashcli --        # Also shows help when no command given
 ```
 
 ### JSON Output
@@ -315,23 +338,23 @@ All commands support `--json` for machine-readable output:
 
 ```bash
 # Success responses
-dash-cli -- add proj "cd /foo" --json
+dashcli -- add proj "cd /foo" --json
 # {"success":true,"message":"Added: proj","shortcut":{...}}
 
-dash-cli -- list --json
+dashcli -- list --json
 # {"shortcuts":[...]}
 
-dash-cli -- show proj --json
+dashcli -- show proj --json
 # {"shortcut":{...}}
 
-dash-cli -- edit proj --name "New" --json
+dashcli -- edit proj --name "New" --json
 # {"success":true,"shortcut":{...}}
 
-dash-cli -- rm proj --json
+dashcli -- rm proj --json
 # {"deleted":true,"trigger":"proj"}
 
 # Error responses
-dash-cli -- show nonexistent --json
+dashcli -- show nonexistent --json
 # {"error":"Shortcut not found: nonexistent"}
 ```
 
@@ -341,19 +364,19 @@ Commands exit with code 1 on errors:
 
 ```bash
 # Missing arguments
-dash-cli -- add
-# Error: Usage: dash -- add <trigger> <command...> [--name "Name"] [--case-sensitive]
+dashcli -- add
+# Error: Usage: dashcli -- add <trigger> <command...> [--name "Name"] [--case-sensitive]
 
 # Trigger collision
-dash-cli -- add existingTrigger "cmd"
+dashcli -- add existingTrigger "cmd"
 # Error: Trigger "existingTrigger" collides with "existingTrigger" (case-insensitive) on "Existing Name"
 
 # Not found
-dash-cli -- show nonexistent
+dashcli -- show nonexistent
 # Error: Shortcut not found: nonexistent
 
 # Invalid trigger
-dash-cli -- add "my trigger" "cmd"
+dashcli -- add "my trigger" "cmd"
 # Error: Trigger cannot contain spaces
 ```
 
@@ -369,7 +392,15 @@ Stored in `~/.dash-cli/`:
 
 ## Development
 
+Use the Node.js version in `.nvmrc`.
+
 ```bash
-npm run dev    # Watch mode
-npm run build  # Manual build
+npm ci
+npm run dev          # Rebuild on every change
+npm test             # Unit tests
+npm run test:docker  # All Linux tests, without touching your own Dash setup
+npm link             # Use your build as dashcli
 ```
+
+See [docs/workflow.md](https://github.com/operator-kit/dashcli/blob/main/docs/workflow.md)
+for how branches, tests and releases work.

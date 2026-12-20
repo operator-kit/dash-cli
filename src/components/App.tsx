@@ -15,6 +15,7 @@ import {
   generateCommand,
   generateUniqueTrigger,
 } from "../shortcuts.js";
+import { parseCdCommand } from "../cd-command.js";
 import { writeLastCommand } from "../history.js";
 import { log } from "../logger.js";
 
@@ -190,12 +191,11 @@ export function App({ initialSettings, recentEntries: initialRecentEntries, shor
   const exactShortcutPaths = useMemo(() => {
     const paths = new Set<string>();
     for (const sc of shortcutEntries) {
-      // Only exact match: single command that is just cd "/path"
-      if (sc.command.length === 1) {
-        const cmd = sc.command[0];
-        const pathMatch = cmd.match(/^cd\s+"([^"]+)"$/);
-        if (pathMatch) {
-          paths.add(pathMatch[1]);
+      // Only exact match: single command that is just a cd to a quoted path
+      if (sc.command.length === 1 && /['"]$/.test(sc.command[0])) {
+        const path = parseCdCommand(sc.command[0]);
+        if (path) {
+          paths.add(path);
         }
       }
     }
@@ -227,15 +227,11 @@ export function App({ initialSettings, recentEntries: initialRecentEntries, shor
     const map = new Map<string, string[]>();
     for (const sc of shortcutEntries) {
       // Only associate if the first command is a cd to this path
-      const firstCmd = sc.command[0];
-      if (firstCmd?.startsWith('cd ')) {
-        const pathMatch = firstCmd.match(/^cd\s+"?([^"]+)"?$/);
-        if (pathMatch) {
-          const path = pathMatch[1];
-          const existing = map.get(path) || [];
-          existing.push(sc.trigger);
-          map.set(path, existing);
-        }
+      const path = parseCdCommand(sc.command[0] ?? "");
+      if (path) {
+        const existing = map.get(path) || [];
+        existing.push(sc.trigger);
+        map.set(path, existing);
       }
     }
     return map;
@@ -253,8 +249,7 @@ export function App({ initialSettings, recentEntries: initialRecentEntries, shor
       for (const sc of shortcutEntries.filter(s => s.pinned !== false)) {
         // Extract path from cd command
         const cdCmd = sc.command.find(c => c.startsWith('cd '));
-        const pathMatch = cdCmd?.match(/^cd\s+"?([^"]+)"?$/);
-        const scPath = pathMatch?.[1] || "";
+        const scPath = (cdCmd && parseCdCommand(cdCmd)) || "";
         const project = scPath ? allProjectsMap.get(scPath) : undefined;
         const selectionKey = `sc-${sc.id}`;
         const idx = list.length;
@@ -972,6 +967,13 @@ export function App({ initialSettings, recentEntries: initialRecentEntries, shor
           </Box>
         );
       })}
+
+      {projects?.length === 0 && !isRefreshing && !searchTerm && !hasMoreBelow && (
+        <Box flexDirection="column">
+          <Text>  No Git projects found in {settings.projectsDir}</Text>
+          <Text dimColor>  Dash only lists Git repositories. Change the folder in the Settings tab.</Text>
+        </Box>
+      )}
 
       {hasMoreBelow && (
         <Box>

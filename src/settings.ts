@@ -142,6 +142,11 @@ function ensureConfigDir(): void {
   }
 }
 
+/** False until setup has run once. */
+export function hasSettings(): boolean {
+  return existsSync(SETTINGS_FILE);
+}
+
 export function loadSettings(): Settings {
   ensureConfigDir();
 

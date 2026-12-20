@@ -8,10 +8,13 @@ const mocks = vi.hoisted(() => ({
   runUninstall: vi.fn(),
   getRecentAsync: vi.fn(),
   addRecent: vi.fn(),
+  clearLastCommand: vi.fn(),
   writeLastCommand: vi.fn(),
   getShortcutsAsync: vi.fn(),
   getShortcutByTriggerAsync: vi.fn(),
   generateCommand: vi.fn((path: string) => [`cd "${path}"`]),
+  hasSettings: vi.fn(),
+  explainMissingShellFunction: vi.fn(),
   loadSettingsAsync: vi.fn(),
   saveSettings: vi.fn(),
   initLog: vi.fn(),
@@ -29,6 +32,8 @@ vi.mock("./components/App.js", () => ({
 vi.mock("./history.js", () => ({
   getRecentAsync: mocks.getRecentAsync,
   addRecent: mocks.addRecent,
+  clearLastCommand: mocks.clearLastCommand,
+  getCommandFile: () => "/nonexistent/last-command",
   writeLastCommand: mocks.writeLastCommand,
 }));
 
@@ -39,11 +44,13 @@ vi.mock("./shortcuts.js", () => ({
 }));
 
 vi.mock("./settings.js", () => ({
+  hasSettings: mocks.hasSettings,
   loadSettingsAsync: mocks.loadSettingsAsync,
   saveSettings: mocks.saveSettings,
 }));
 
 vi.mock("./setup.js", () => ({
+  explainMissingShellFunction: mocks.explainMissingShellFunction,
   runSetup: mocks.runSetup,
   runUninstall: mocks.runUninstall,
 }));
@@ -69,6 +76,7 @@ describe("index entrypoint", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.hasSettings.mockReturnValue(true);
     mocks.loadSettingsAsync.mockResolvedValue({
       projectsDir: "/work",
       recentCount: 5,
@@ -92,12 +100,31 @@ describe("index entrypoint", () => {
     expect(mocks.dispatch).toHaveBeenCalledWith(["list", "--json"]);
   });
 
+  it("clears an unused command file before doing anything else", async () => {
+    await importIndex(["--", "list"]);
+
+    expect(mocks.clearLastCommand.mock.invocationCallOrder[0])
+      .toBeLessThan(mocks.dispatch.mock.invocationCallOrder[0]);
+  });
+
   it("routes setup and uninstall commands", async () => {
     await importIndex(["--setup", "bash", "--alias"]);
-    expect(mocks.runSetup).toHaveBeenCalledWith("bash", "--alias");
+    expect(mocks.runSetup).toHaveBeenCalledWith(["bash", "--alias"]);
 
     await importIndex(["--uninstall", "powershell"]);
     expect(mocks.runUninstall).toHaveBeenCalledWith("powershell");
+  });
+
+  it("runs setup instead of the app the first time", async () => {
+    const isTTY = process.stdin.isTTY;
+    process.stdin.isTTY = true;
+    mocks.hasSettings.mockReturnValue(false);
+
+    await importIndex([]);
+
+    process.stdin.isTTY = isTTY;
+    expect(mocks.runSetup).toHaveBeenCalledWith();
+    expect(mocks.render).not.toHaveBeenCalled();
   });
 
   it("writes chained shortcut commands for trigger args", async () => {

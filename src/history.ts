@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, mkdir, access } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -68,6 +68,14 @@ export function addRecent(path: string, displayName: string): void {
 export function writeLastCommand(commands: string[]): void {
   ensureConfigDir();
   writeFileSync(COMMAND_FILE, commands.join("\n"));
+}
+
+/**
+ * Removes a command file that the shell never picked up, for example after
+ * running `dashcli <trigger>` without the shell function.
+ */
+export function clearLastCommand(): void {
+  rmSync(COMMAND_FILE, { force: true });
 }
 
 export function clearHistory(): void {
