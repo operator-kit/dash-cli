@@ -34,6 +34,9 @@ Set-Alias -Name d -Value dash
 let home: string;
 let answers: string[];
 let taken: Record<string, { description: string; essential: boolean }>;
+/** Labels to pick from menus, or null to ask by text, as for piped input. */
+let picks: string[] | null;
+let menus: { labels: string[]; initial: string }[];
 const close = vi.fn();
 
 async function importSetup() {
@@ -57,6 +60,17 @@ async function importSetup() {
     }
     return { Prompt, PromptClosedError };
   });
+  vi.doMock("./menu.js", () => ({
+    canShowMenu: () => picks !== null,
+    showMenu: async (_title: string, items: { label: string; value: unknown }[], initialIndex = 0) => {
+      menus.push({ labels: items.map((item) => item.label), initial: items[initialIndex].label });
+      const pick = picks?.shift();
+      const item = items.find(({ label }) => label === pick);
+      if (!item) throw new (await import("./prompt.js")).PromptClosedError();
+      return item.value;
+    },
+    askText: async () => answers.shift(),
+  }));
   vi.doMock("./command-name.js", async (importOriginal) => ({
     ...(await importOriginal<typeof import("./command-name.js")>()),
     findExistingCommand: (name: string) => taken[name] ?? null,
@@ -68,6 +82,8 @@ beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "dash-setup-"));
   answers = [];
   taken = {};
+  picks = null;
+  menus = [];
   close.mockClear();
   process.env.DASH_CLI_DOCUMENTS_DIR = join(home, "Documents");
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -78,6 +94,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.doUnmock("node:os");
   vi.doUnmock("./prompt.js");
+  vi.doUnmock("./menu.js");
   vi.doUnmock("./command-name.js");
   vi.resetModules();
   delete process.env.DASH_CLI_DOCUMENTS_DIR;
@@ -188,6 +205,47 @@ describe("setup", () => {
       expect(shortcutIn(bashrc)).toBe("go");
       await setup("d", "y");
       expect(shortcutIn(bashrc)).toBe("d");
+    });
+
+    it("offers the default, another name or no shortcut in a menu", async () => {
+      picks = ["d"];
+      await setup();
+      expect(menus).toEqual([{ labels: ["d", "Another name", "No shortcut"], initial: "d" }]);
+      expect(shortcutIn(bashrc)).toBe("d");
+
+      picks = ["Another name"];
+      await setup("if", "go");
+      expect(shortcutIn(bashrc)).toBe("go");
+
+      picks = ["No shortcut"];
+      await setup();
+      expect(menus.at(-1)).toEqual({ labels: ["go", "d", "Another name", "No shortcut"], initial: "go" });
+      expect(shortcutIn(bashrc)).toBeUndefined();
+
+      picks = ["d"];
+      await setup();
+      expect(menus.at(-1)?.initial).toBe("No shortcut");
+    });
+
+    it("goes back to the menu without a name, or if a taken name is turned down", async () => {
+      taken = { d: { description: "d is a shell function", essential: false } };
+      picks = ["Another name", "d", "No", "No shortcut"];
+      await setup("");
+      expect(menus).toHaveLength(4);
+      expect(shortcutIn(bashrc)).toBeUndefined();
+
+      picks = ["d", "Yes"];
+      await setup();
+      expect(shortcutIn(bashrc)).toBe("d");
+    });
+
+    it("changes nothing if the menu is cancelled", async () => {
+      picks = [];
+      vi.spyOn(process, "exit").mockImplementation((() => {
+        throw new Error("exit");
+      }) as never);
+      await expect(setup()).rejects.toThrow("exit");
+      expect(existsSync(bashrc)).toBe(false);
     });
 
     it("keeps the current choice when setup runs again", async () => {
