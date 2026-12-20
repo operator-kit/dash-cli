@@ -16184,6 +16184,80 @@ var PromptClosedError = class extends Error {
   }
 };
 
+// src/components/Menu.tsx
+var import_react28 = __toESM(require_react(), 1);
+var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
+function Menu({ title, items, initialIndex = 0, onSelect }) {
+  let { exit } = use_app_default(), [index, setIndex] = (0, import_react28.useState)(initialIndex), [done, setDone] = (0, import_react28.useState)(!1), labelWidth = Math.max(...items.map((item) => item.label.length));
+  return (0, import_react28.useEffect)(() => {
+    done && exit();
+  }, [done, exit]), use_input_default((_input, key) => {
+    done || (key.upArrow && setIndex((i) => (i + items.length - 1) % items.length), key.downArrow && setIndex((i) => (i + 1) % items.length), key.return && (setDone(!0), onSelect(items[index].value)), key.escape && exit());
+  }), /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(Box_default, { flexDirection: "column", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Text, { children: title }),
+    items.map((item, i) => {
+      let selected = i === index;
+      return done && !selected ? null : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(Text, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Text, { color: selected ? DEFAULT_SETTINGS.selectedColor : void 0, children: `${selected ? ">" : " "} ${item.label.padEnd(labelWidth)}` }),
+        item.hint && !done && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Text, { dimColor: !0, children: `   ${item.hint}` })
+      ] }, item.label);
+    }),
+    !done && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Text, { dimColor: !0, children: `
+  \u2191\u2193 move \u2022 enter choose \u2022 esc cancel` })
+  ] });
+}
+
+// src/components/TextQuestion.tsx
+var import_react29 = __toESM(require_react(), 1);
+var import_jsx_runtime7 = __toESM(require_jsx_runtime(), 1);
+function TextQuestion({ title, onSubmit }) {
+  let { exit } = use_app_default(), [value, setValue] = (0, import_react29.useState)(""), [done, setDone] = (0, import_react29.useState)(!1);
+  (0, import_react29.useEffect)(() => {
+    done && exit();
+  }, [done, exit]);
+  let submit = (answer) => {
+    done || (setValue(answer), setDone(!0), onSubmit(answer.trim()));
+  };
+  return use_input_default((_input, key) => {
+    key.escape && submit("");
+  }), /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(Box_default, { flexDirection: "column", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Text, { children: title }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(Text, { children: [
+      "> ",
+      done ? value : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+        TextInput_default,
+        {
+          value,
+          onChange: (next) => {
+            let [line, ...rest] = next.split(/[\r\n]/);
+            rest.length > 0 ? submit(line) : setValue(line);
+          },
+          onSubmit: submit
+        }
+      )
+    ] }),
+    !done && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Text, { dimColor: !0, children: `
+  enter choose \u2022 esc back` })
+  ] });
+}
+
+// src/menu.tsx
+var import_jsx_runtime8 = __toESM(require_jsx_runtime(), 1);
+function canShowMenu() {
+  return !!(process.stdin.isTTY && process.stdout.isTTY);
+}
+function showMenu(title, items, initialIndex = 0) {
+  return show((answer) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Menu, { title, items, initialIndex, onSelect: answer }));
+}
+function askText(title) {
+  return show((answer) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(TextQuestion, { title, onSubmit: answer }));
+}
+async function show(question) {
+  let answers = [], { waitUntilExit } = render_default(question((value) => answers.push(value)));
+  if (await waitUntilExit(), answers.length === 0) throw new PromptClosedError();
+  return answers[0];
+}
+
 // src/setup.ts
 var COMMAND_FILE2 = getCommandFile(), toBashPath = (p) => p.replace(/^([a-zA-Z]):/, (_, drive) => `/${drive.toLowerCase()}`).replace(/\\/g, "/");
 function backupFile(filePath) {
@@ -16204,25 +16278,48 @@ async function askForProjectsDir(prompt, defaultPath) {
     console.log(`That folder doesn't exist: ${path2}`);
   }
 }
+async function acceptShortcutName(name, program, confirm) {
+  let { valid, error } = validateCommandName(name);
+  if (!valid)
+    return console.log(error), !1;
+  let existing = findExistingCommand(name, program);
+  return existing ? existing.essential ? (console.log(`Your shell needs that name (${existing.description}). Choose another one.`), !1) : (console.log(`That name is already taken on this computer: ${existing.description}`), console.log("This only changes what happens when you type it. Scripts aren't affected."), confirm(`Use ${name} anyway?`)) : !0;
+}
+async function chooseShortcut(current, program) {
+  let OTHER = /* @__PURE__ */ Symbol("other"), items = [
+    ...current && current !== DEFAULT_SHORTCUT ? [{ label: current, hint: "Keep your current shortcut", value: current }] : [],
+    {
+      label: DEFAULT_SHORTCUT,
+      hint: current === DEFAULT_SHORTCUT ? "Keep your current shortcut" : "Quick to type",
+      value: DEFAULT_SHORTCUT
+    },
+    { label: "Another name", hint: "Type your own, such as p or dash", value: OTHER },
+    { label: "No shortcut", hint: `Only use ${FULL_COMMAND}`, value: null }
+  ], initialIndex = current === null ? items.length - 1 : 0, confirm = (question) => showMenu(question, [
+    { label: "No", hint: "Choose something else", value: !1 },
+    { label: "Yes", hint: "Use it for Dash", value: !0 }
+  ]);
+  for (; ; ) {
+    console.log();
+    let choice = await showMenu("What would you like to type to open Dash?", items, initialIndex);
+    if (choice !== OTHER) {
+      let shortcut = choice;
+      if (shortcut === null || shortcut === current || await acceptShortcutName(shortcut, program, confirm)) return shortcut;
+      continue;
+    }
+    let name;
+    for (; name = await askText("Type a name, such as p or dash:"); ) {
+      if (name === FULL_COMMAND) return null;
+      if (await acceptShortcutName(name, program, confirm)) return name;
+    }
+  }
+}
 async function askForShortcut(prompt, current, program) {
   for (console.log(`
-What would you like to type to open Dash?`), console.log("Choose any name, such as d, dash or p."), console.log(
-    current ? `(Leave empty to use ${current}, or type none to only use ${FULL_COMMAND})` : `(Leave empty to only use ${FULL_COMMAND})`
-  ); ; ) {
+What would you like to type to open Dash?`), console.log(`(Type a name, or none to only use ${FULL_COMMAND}. Leave empty for ${current ?? "none"}.)`); ; ) {
     let name = await prompt.ask() || current || "none";
     if (name === "none" || name === FULL_COMMAND) return null;
-    let { valid, error } = validateCommandName(name);
-    if (!valid) {
-      console.log(error);
-      continue;
-    }
-    let existing = findExistingCommand(name, program);
-    if (!existing) return name;
-    if (existing.essential) {
-      console.log(`Your shell needs that name (${existing.description}). Choose another one.`);
-      continue;
-    }
-    if (console.log(`That name is already taken on this computer: ${existing.description}`), console.log("Using it for Dash only changes what happens when you type it. Scripts aren't affected."), await prompt.confirm(`Use ${name} anyway?`)) return name;
+    if (await acceptShortcutName(name, program, (question) => prompt.confirm(question))) return name;
     console.log("Choose another name:");
   }
 }
@@ -16488,7 +16585,7 @@ async function runSetup(args = []) {
 `);
   let shell = parseShellArg(shellArg, SETUP_USAGE), configFile = shell === "bash" ? getBashConfigFile() : getPowerShellProfile(), program = getShellProgram(shell, configFile), configFiles = shell === "bash" ? [configFile] : [configFile, ...getPowerShellProfilesWithDash()], current = findCurrentShortcut(configFiles), settings = loadSettings(), shortcut, prompt = new Prompt();
   try {
-    console.log(), settings.projectsDir = await askForProjectsDir(prompt, settings.projectsDir || process.cwd()), shortcut = shortcutOption === void 0 ? await askForShortcut(prompt, current === void 0 ? DEFAULT_SHORTCUT : current, program) : shortcutOption;
+    console.log(), settings.projectsDir = await askForProjectsDir(prompt, settings.projectsDir || process.cwd()), shortcutOption !== void 0 ? shortcut = shortcutOption : canShowMenu() ? (prompt.close(), shortcut = await chooseShortcut(current, program)) : shortcut = await askForShortcut(prompt, current === void 0 ? DEFAULT_SHORTCUT : current, program);
   } catch (error) {
     if (!(error instanceof PromptClosedError)) throw error;
     console.error(`
@@ -16514,7 +16611,7 @@ Done. You can now uninstall the npm package if needed.`);
 }
 
 // src/index.tsx
-var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1), HELP = `Usage: dash-cli [trigger...]
+var import_jsx_runtime9 = __toESM(require_jsx_runtime(), 1), HELP = `Usage: dash-cli [trigger...]
 
   dash-cli                  Open Dash
   dash-cli <trigger...>     Run one or more shortcuts
@@ -16575,7 +16672,7 @@ async function main() {
   let selectedPath = null, selectedDisplayName = null;
   log("about to render App...");
   let { waitUntilExit, unmount } = render_default(
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
       App2,
       {
         initialSettings: settings,
