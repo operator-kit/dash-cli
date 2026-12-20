@@ -135,6 +135,33 @@ describe("App", () => {
     app.cleanup();
   });
 
+  it("explains an empty list once scanning has finished", async () => {
+    let finishScan: (found: Project[]) => void = () => undefined;
+    mocks.loadCacheAsync.mockResolvedValue([]);
+    mocks.scanProjectsAsync.mockReturnValue(new Promise((resolve) => (finishScan = resolve)));
+
+    const { app } = renderApp({ shortcutEntries: [], recentEntries: [] });
+
+    await waitForOutput(app, "Refreshing");
+    await waitForInk();
+    expect(app.output()).not.toContain("No Git projects");
+
+    finishScan([]);
+    await waitForOutput(app, "No Git projects found in /work");
+    app.cleanup();
+  });
+
+  it("doesn't call the list empty when there are projects", async () => {
+    mocks.loadCacheAsync.mockResolvedValue(null);
+    mocks.scanProjectsAsync.mockResolvedValue(projects);
+
+    const { app } = renderApp({ shortcutEntries: [], recentEntries: [] });
+
+    await waitForOutput(app, "alpha");
+    expect(app.output()).not.toContain("No Git projects");
+    app.cleanup();
+  });
+
   it("drills into nested projects and returns to the root list", async () => {
     mocks.loadCacheAsync.mockResolvedValue(projects);
     mocks.scanProjectsAsync.mockResolvedValue(projects);

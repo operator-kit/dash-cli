@@ -53,9 +53,10 @@ function resolveTypedPath(typed: string): string {
 /**
  * Ask for the projects folder until an existing one is given
  */
-async function askForProjectsDir(prompt: Prompt, defaultPath: string): Promise<string> {
+async function askForProjectsDir(prompt: Prompt, savedPath: string): Promise<string> {
+  const defaultPath = savedPath || process.cwd();
   console.log("Where do you keep your projects?");
-  console.log(`(Leave empty to use ${defaultPath})`);
+  console.log(savedPath ? `Leave empty to keep ${savedPath}` : `Leave empty to use ${defaultPath} (current folder)`);
 
   while (true) {
     const path = resolveTypedPath((await prompt.ask()) || defaultPath);
@@ -636,7 +637,7 @@ export async function runSetup(args: string[] = []): Promise<void> {
   const prompt = new Prompt();
   try {
     console.log();
-    settings.projectsDir = await askForProjectsDir(prompt, settings.projectsDir || process.cwd());
+    settings.projectsDir = await askForProjectsDir(prompt, settings.projectsDir);
     if (shortcutOption !== undefined) {
       shortcut = shortcutOption;
     } else if (canShowMenu()) {

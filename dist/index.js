@@ -16074,6 +16074,13 @@ function App2({ initialSettings, recentEntries: initialRecentEntries, shortcutEn
         ] })
       ] }, `item-${actualIdx}`);
     }),
+    projects?.length === 0 && !isRefreshing && !searchTerm && !hasMoreBelow && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(Box_default, { flexDirection: "column", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(Text, { children: [
+        "  No Git projects found in ",
+        settings.projectsDir
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Text, { dimColor: !0, children: "  Dash only lists Git repositories. Change the folder in the Settings tab." })
+    ] }),
     hasMoreBelow && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Box_default, { children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(Text, { dimColor: !0, children: [
       "  \u2193 ",
       items.length - scrollOffset - settings.visibleRows,
@@ -16271,8 +16278,9 @@ function backupFile(filePath) {
 function resolveTypedPath(typed) {
   return resolve2(typed.replace(/^~(?=$|[\\/])/, homedir7()));
 }
-async function askForProjectsDir(prompt, defaultPath) {
-  for (console.log("Where do you keep your projects?"), console.log(`(Leave empty to use ${defaultPath})`); ; ) {
+async function askForProjectsDir(prompt, savedPath) {
+  let defaultPath = savedPath || process.cwd();
+  for (console.log("Where do you keep your projects?"), console.log(savedPath ? `Leave empty to keep ${savedPath}` : `Leave empty to use ${defaultPath} (current folder)`); ; ) {
     let path2 = resolveTypedPath(await prompt.ask() || defaultPath);
     if (existsSync8(path2)) return path2;
     console.log(`That folder doesn't exist: ${path2}`);
@@ -16585,7 +16593,7 @@ async function runSetup(args = []) {
 `);
   let shell = parseShellArg(shellArg, SETUP_USAGE), configFile = shell === "bash" ? getBashConfigFile() : getPowerShellProfile(), program = getShellProgram(shell, configFile), configFiles = shell === "bash" ? [configFile] : [configFile, ...getPowerShellProfilesWithDash()], current = findCurrentShortcut(configFiles), settings = loadSettings(), shortcut, prompt = new Prompt();
   try {
-    console.log(), settings.projectsDir = await askForProjectsDir(prompt, settings.projectsDir || process.cwd()), shortcutOption !== void 0 ? shortcut = shortcutOption : canShowMenu() ? (prompt.close(), shortcut = await chooseShortcut(current, program)) : shortcut = await askForShortcut(prompt, current === void 0 ? DEFAULT_SHORTCUT : current, program);
+    console.log(), settings.projectsDir = await askForProjectsDir(prompt, settings.projectsDir), shortcutOption !== void 0 ? shortcut = shortcutOption : canShowMenu() ? (prompt.close(), shortcut = await chooseShortcut(current, program)) : shortcut = await askForShortcut(prompt, current === void 0 ? DEFAULT_SHORTCUT : current, program);
   } catch (error) {
     if (!(error instanceof PromptClosedError)) throw error;
     console.error(`

@@ -210,6 +210,17 @@ describe("setup", () => {
       expect(shortcutIn(bashrc)).toBe("d");
     });
 
+    it("says which projects folder an empty answer gives", async () => {
+      const log = vi.mocked(console.log);
+      answers = ["", ""];
+      await (await importSetup()).runSetup(["bash"]);
+      expect(log).toHaveBeenCalledWith(`Leave empty to use ${process.cwd()} (current folder)`);
+
+      answers = ["", ""];
+      await (await importSetup()).runSetup(["bash"]);
+      expect(log).toHaveBeenCalledWith(`Leave empty to keep ${process.cwd()}`);
+    });
+
     it("offers the default, another name or no shortcut in a menu", async () => {
       picks = ["d"];
       await setup();
